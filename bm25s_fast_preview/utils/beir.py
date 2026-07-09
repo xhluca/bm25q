@@ -91,8 +91,11 @@ def merge_cqa_dupstack(data_path):
                         line = json_functions.loads(line)
                         # add the corpus name to _id
                         line["_id"] = f"{corpus_name}_{line['_id']}"
-                        # write back to file
-                        f.write(json_functions.dumps(line))
+                        # write back to file with the standard json encoder: the
+                        # orjson-based json_functions.dumps produces output the
+                        # loader can't parse (JSONDecodeError on cqadupstack),
+                        # same reason the corpus merge above uses json.dumps
+                        f.write(json.dumps(line))
                         f.write("\n")
 
     # now, do the same for qrels/test.tsv
