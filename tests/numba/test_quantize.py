@@ -205,7 +205,7 @@ class TestNumbaQuantize(unittest.TestCase):
             side_effect=AssertionError("one-byte kernel should not run"),
         ), mock.patch(
             "bm25s_fast_preview.numba.retrieve_utils."
-            "_retrieve_internal_jitted_parallel_quantized_histogram",
+            "_retrieve_internal_jitted_parallel_quantized",
             return_value=(fallback_scores, fallback_documents),
         ) as fallback:
             adaptive_documents, adaptive_scores = _retrieve_numba_functional(
@@ -221,6 +221,39 @@ class TestNumbaQuantize(unittest.TestCase):
         fallback.assert_called_once()
         np.testing.assert_array_equal(adaptive_documents, fallback_documents)
         np.testing.assert_array_equal(adaptive_scores, fallback_scores)
+
+    def test_adaptive_large_fallback_batch_uses_histogram(self):
+        scores = {
+            "data": np.ones(1, dtype=np.float32),
+            "indices": np.zeros(1, dtype=np.int64),
+            "indptr": np.arange(2, dtype=np.int64),
+            "num_docs": 1_000_000,
+        }
+        queries = [[0] * 24 for _ in range(256)]
+        expected_scores = np.zeros((len(queries), 3), dtype=np.float32)
+        expected_documents = np.zeros((len(queries), 3), dtype=np.int64)
+        with mock.patch(
+            "bm25s_fast_preview.numba.retrieve_utils."
+            "_retrieve_internal_jitted_parallel_quantized",
+            side_effect=AssertionError("heap fallback should not run"),
+        ), mock.patch(
+            "bm25s_fast_preview.numba.retrieve_utils."
+            "_retrieve_internal_jitted_parallel_quantized_histogram",
+            return_value=(expected_scores, expected_documents),
+        ) as histogram:
+            documents, result_scores = _retrieve_numba_functional(
+                queries,
+                scores,
+                k=3,
+                show_progress=False,
+                n_threads=1,
+                int_dtype="int64",
+                quantize="adaptive",
+            )
+
+        histogram.assert_called_once()
+        np.testing.assert_array_equal(documents, expected_documents)
+        np.testing.assert_array_equal(result_scores, expected_scores)
 
     def test_adaptive_model_level_flag(self):
         model = bm25s.BM25(backend="numba", quantize="adaptive")

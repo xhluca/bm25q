@@ -29,6 +29,7 @@ _ADAPTIVE_MIN_NUM_DOCS = 1_000_000
 # this yield, the small one-byte subset cannot amortize that fixed work; using
 # FQ for the whole batch is faster and preserves its higher impact precision.
 _ADAPTIVE_MIN_ONE_BYTE_FRACTION = 0.20
+_FQ_HISTOGRAM_MIN_QUERIES = 256
 try:
     _NUMBA_MAJOR_MINOR = tuple(
         int(part) for part in numba.__version__.split(".")[:2]
@@ -932,10 +933,15 @@ def _retrieve_numba_functional(
             elif len(fast_queries) == 0:
                 fallback_kwargs = adaptive_kwargs.copy()
                 fallback_kwargs.update(fallback_quantized)
+                fallback_retriever = (
+                    _retrieve_internal_jitted_parallel_quantized_histogram
+                    if n_queries >= _FQ_HISTOGRAM_MIN_QUERIES
+                    else _retrieve_internal_jitted_parallel_quantized
+                )
                 (
                     retrieved_scores,
                     retrieved_indices,
-                ) = _retrieve_internal_jitted_parallel_quantized_histogram(
+                ) = fallback_retriever(
                     **fallback_kwargs
                 )
             else:
@@ -958,8 +964,13 @@ def _retrieve_numba_functional(
                 fallback_kwargs["query_tokens_ids_flat"] = fallback_tokens
                 fallback_kwargs["query_pointers"] = fallback_pointers
                 fallback_kwargs.update(fallback_quantized)
+                fallback_retriever = (
+                    _retrieve_internal_jitted_parallel_quantized_histogram
+                    if len(fallback_queries) >= _FQ_HISTOGRAM_MIN_QUERIES
+                    else _retrieve_internal_jitted_parallel_quantized
+                )
                 fallback_scores, fallback_indices = (
-                    _retrieve_internal_jitted_parallel_quantized_histogram(
+                    fallback_retriever(
                         **fallback_kwargs,
                     )
                 )
@@ -976,10 +987,23 @@ def _retrieve_numba_functional(
                 scores["data_q"], scores["q_step"] = _build_quantized_data(
                     scores["data"]
                 )
+            n_queries = len(query_pointers) - 1
+            n_chunks = (
+                scores["num_docs"] + _SELECTION_CHUNK_SIZE - 1
+            ) // _SELECTION_CHUNK_SIZE
+            quantized_retriever = (
+                _retrieve_internal_jitted_parallel_quantized_histogram
+                if (
+                    quantize == "adaptive"
+                    and n_queries >= _FQ_HISTOGRAM_MIN_QUERIES
+                    and n_chunks > k
+                )
+                else _retrieve_internal_jitted_parallel_quantized
+            )
             (
                 retrieved_scores,
                 retrieved_indices,
-            ) = _retrieve_internal_jitted_parallel_quantized(
+            ) = quantized_retriever(
                 query_tokens_ids_flat=query_tokens_ids_flat,
                 query_pointers=query_pointers,
                 k=k,
