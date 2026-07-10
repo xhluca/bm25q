@@ -232,8 +232,10 @@ class BM25:
             only when summed per-token maxima prove that the query cannot overflow.
             Queries that would require any downscale retain the original 8-bit
             impacts and uint16 accumulator. Smaller indexes also use the original
-            8-bit mode, where the extra dispatch does not improve throughput. Both
-            modes return approximate scores and can slightly reorder documents with
+            8-bit mode, where the extra dispatch does not improve throughput. Numba
+            0.62 or newer is required for efficient uint8 code generation; older
+            Numba versions safely fall back to the original 8-bit mode. Both modes
+            return approximate scores and can slightly reorder documents with
             near-identical scores. Quantization is not supported together with
             `weight_mask`, `exact_ties`, or the 'bm25l'/'bm25+' methods.
         """
@@ -882,8 +884,10 @@ class BM25:
             the one-byte path only for queries whose summed token-column maxima
             prove that unscaled uint8 accumulation cannot overflow. All other
             queries, and all smaller indexes, retain the original 8-bit/uint16
-            mode. See the `BM25` constructor parameter of the same name. If None
-            (default), the value passed to the constructor is used.
+            mode. Numba versions older than 0.62 also retain that mode because
+            their uint8 code generation is slower. See the `BM25` constructor
+            parameter of the same name. If None (default), the value passed to the
+            constructor is used.
 
         Returns
         -------

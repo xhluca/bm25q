@@ -106,7 +106,13 @@ with open(base_dir / "README.md", encoding="utf8") as fp:
     long_description = fp.read()
 
 extras_require = {
-    "core": ["orjson", "tqdm", "PyStemmer", "numba"],
+    "core": [
+        "orjson",
+        "tqdm",
+        "PyStemmer",
+        "numba>=0.62; python_version >= '3.10'",
+        "numba; python_version < '3.10'",
+    ],
     "stem": ["PyStemmer"],
     "hf": ["huggingface_hub"],
     "dev": ["black"],

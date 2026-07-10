@@ -1,4 +1,5 @@
 import os
+import numba
 from numba import njit, prange
 import numpy as np
 from typing import List, Tuple, Any
@@ -24,6 +25,14 @@ _ADAPTIVE_QUANTIZATION_LEVELS = 127
 _ADAPTIVE_SELECTION_CHUNK_SIZE = 256
 _ADAPTIVE_MAX_SHIFT = 0
 _ADAPTIVE_MIN_NUM_DOCS = 1_000_000
+try:
+    _NUMBA_MAJOR_MINOR = tuple(
+        int(part) for part in numba.__version__.split(".")[:2]
+    )
+except (TypeError, ValueError):
+    _NUMBA_MAJOR_MINOR = (0, 0)
+_ADAPTIVE_UINT8_SUPPORTED = _NUMBA_MAJOR_MINOR >= (0, 62)
+_ADAPTIVE_VERSION_WARNING_EMITTED = False
 
 # Type signatures for which the exhaustive selection kernel has already been
 # compiled (see _retrieve_numba_functional)
@@ -649,6 +658,8 @@ def _retrieve_numba_functional(
 ):
     from numba import get_num_threads, set_num_threads, njit
 
+    global _ADAPTIVE_VERSION_WARNING_EMITTED
+
 
     if backend_selection != "numba":
         error_msg = "The `numba` backend must be selected when retrieving using the numba backend. Please choose a different backend or change the backend_selection parameter to numba."
@@ -685,6 +696,15 @@ def _retrieve_numba_functional(
 
     if quantize not in (False, True, "adaptive"):
         raise ValueError("quantize must be False, True, or 'adaptive'.")
+
+    if quantize == "adaptive" and not _ADAPTIVE_UINT8_SUPPORTED:
+        if not _ADAPTIVE_VERSION_WARNING_EMITTED:
+            logging.warning(
+                "quantize='adaptive' requires Numba >= 0.62 for efficient "
+                "uint8 code generation; falling back to quantize=True."
+            )
+            _ADAPTIVE_VERSION_WARNING_EMITTED = True
+        quantize = True
 
     if quantize:
         if nonoccurrence_array is not None:

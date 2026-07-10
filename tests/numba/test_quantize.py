@@ -1,4 +1,5 @@
 import unittest
+from unittest import mock
 
 import numpy as np
 
@@ -195,6 +196,34 @@ class TestNumbaQuantize(unittest.TestCase):
         self.assertNotIn("data_q_adaptive", model.scores)
         self.assertEqual(docs.shape, (1, 3))
         self.assertTrue(np.all(np.diff(scores, axis=1) <= 0))
+
+    def test_adaptive_falls_back_on_older_numba(self):
+        scores = {
+            "data": np.ones(1, dtype=np.float32),
+            "indices": np.zeros(1, dtype=np.int32),
+            "indptr": np.arange(2, dtype=np.int32),
+            "num_docs": 1_000_000,
+        }
+        with mock.patch(
+            "bm25s_fast_preview.numba.retrieve_utils."
+            "_ADAPTIVE_UINT8_SUPPORTED",
+            False,
+        ), mock.patch(
+            "bm25s_fast_preview.numba.retrieve_utils."
+            "_ADAPTIVE_VERSION_WARNING_EMITTED",
+            False,
+        ):
+            with self.assertLogs(level="WARNING"):
+                _retrieve_numba_functional(
+                    [[0]],
+                    scores,
+                    k=1,
+                    show_progress=False,
+                    n_threads=1,
+                    quantize="adaptive",
+                )
+        self.assertIn("data_q", scores)
+        self.assertNotIn("data_q_adaptive", scores)
 
     def test_model_level_flag(self):
         model = bm25s.BM25(backend="numba", quantize=True)
