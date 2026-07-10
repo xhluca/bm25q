@@ -36,7 +36,7 @@
 > [!NOTE]
 > ## ⚡ This is `bm25s-fast-preview` — a preview fork of [`bm25s`](https://github.com/xhluca/bm25s)
 >
-> A **drop-in replacement** that behaves *exactly* like `bm25s` but ships extra speed optimizations (faster indexing, opt-in parallel tokenization, opt-in 8-bit quantized retrieval). It is **not published on PyPI** — install it directly from GitHub:
+> A **drop-in replacement** that behaves *exactly* like `bm25s` but ships extra speed optimizations (faster indexing, opt-in parallel tokenization, and two opt-in quantized retrieval modes). It is **not published on PyPI** — install it directly from GitHub:
 >
 > ```bash
 > # basic install
@@ -755,6 +755,7 @@ If you use `bm25s` in your work, please use the following bibtex:
 | Index | 96.5 s | **12.5 s (7.7×)** — compiled CSC builder |
 | Query (numba, k=1000, exact) | 14.6 s | **12.4 s (1.2×)** — threshold-primed selection |
 | Query (numba, k=1000, `quantize=True`) | 14.6 s | **7.5 s (1.9×)** — opt-in 8-bit quantized retrieval |
+| Query (numba, k=1000, `quantize="adaptive"`) | 14.6 s | **~6.1 s (2.4×)** — adaptive one-byte retrieval |
 | **End-to-end (exact)** | **261.9 s** | **66.4 s (~3.9×)** |
 
 ### The changes
@@ -767,7 +768,15 @@ If you use `bm25s` in your work, please use the following bibtex:
 
 4. **Opt-in 8-bit quantized retrieval** — ~1.5–2× on large corpora. `BM25(backend="numba", quantize=True)` (or `retrieve(..., quantize=True)`) scores uint8-quantized impacts in a uint16 accumulator, halving the bytes moved. Scores are approximate but ranking quality is within tie-level noise (nq NDCG@10 0.28521 vs 0.28496 exact; msmarco 2.0× at NDCG@10 0.21923 vs 0.21891). Not compatible with `weight_mask`, `exact_ties`, or the bm25l/bm25+ methods.
 
-5. **Disk-cached JIT (`cache=True`)** — the first numba call in a fresh process loads compiled code from disk instead of recompiling (~7 s → <1 s).
+5. **Adaptive one-byte retrieval** — `BM25(backend="numba", quantize="adaptive")` uses direct 7-bit impacts and a query-specific overflow-safe scale in a uint8 accumulator on million-document indexes. Queries requiring more than a 4× downscale automatically use uint16; smaller indexes retain the higher-precision `quantize=True` path because their score arrays already fit in cache. On single-thread cached-index samples at k=1000, it is **1.23× faster than `quantize=True` on nq** and **1.65× faster on msmarco** (respectively 1.90× and 5.63× faster than released `bm25s` 0.3.9). NDCG@10 / Recall@1000 changed by −0.03% / +0.02% on nq and −0.06% / +0.05% on msmarco. Across eight additional BEIR collections routed through the small-index fallback, the largest observed relative metric change was 0.434%.
+
+   ```python
+   retriever = bm25s.BM25(backend="numba", quantize="adaptive")
+   # Or select it per call:
+   documents, scores = retriever.retrieve(queries, k=1000, quantize="adaptive")
+   ```
+
+6. **Disk-cached JIT (`cache=True`)** — the first numba call in a fresh process loads compiled code from disk instead of recompiling (~7 s → <1 s).
 
 ### What did *not* change
 

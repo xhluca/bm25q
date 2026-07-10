@@ -3,6 +3,12 @@ import unittest
 import numpy as np
 
 import bm25s_fast_preview as bm25s
+from bm25s_fast_preview.numba.retrieve_utils import (
+    _adaptive_query_shifts,
+    _build_adaptive_quantized_data,
+    _retrieve_internal_jitted_parallel_adaptive_quantized,
+    _retrieve_numba_functional,
+)
 
 
 class TestNumbaQuantize(unittest.TestCase):
@@ -55,6 +61,133 @@ class TestNumbaQuantize(unittest.TestCase):
         self.assertIn("data_q", self.model.scores)
         self.assertEqual(self.model.scores["data_q"].dtype, np.uint8)
 
+    def test_adaptive_small_index_uses_uint16_fallback(self):
+        k = 50
+        quantized_docs, quantized_scores = self.model.retrieve(
+            self.queries, k=k, show_progress=False, quantize=True
+        )
+        adaptive_docs, adaptive_scores = self.model.retrieve(
+            self.queries,
+            k=k,
+            show_progress=False,
+            quantize="adaptive",
+        )
+
+        np.testing.assert_array_equal(adaptive_docs, quantized_docs)
+        np.testing.assert_array_equal(adaptive_scores, quantized_scores)
+        self.assertIn("data_q", self.model.scores)
+        self.assertNotIn("data_q_adaptive", self.model.scores)
+
+    def test_adaptive_kernel_matches_scaled_integer_reference(self):
+        data_q, step, column_max = _build_adaptive_quantized_data(
+            self.model.scores["data"], self.model.scores["indptr"]
+        )
+        self.assertEqual(data_q.dtype, np.uint8)
+        self.assertEqual(column_max.dtype, np.uint8)
+        self.assertLessEqual(int(data_q.max()), 127)
+
+        queries = self.queries[:8]
+        pointers = np.cumsum([0] + [len(query) for query in queries], dtype=np.int32)
+        flat = np.concatenate(queries).astype(np.int32)
+        shifts = _adaptive_query_shifts(flat, pointers, column_max)
+        query_indices = np.arange(len(queries), dtype=np.int32)
+        k = 50
+        scores, documents = _retrieve_internal_jitted_parallel_adaptive_quantized(
+            flat,
+            pointers,
+            query_indices,
+            shifts,
+            k,
+            True,
+            np.dtype("int32"),
+            data_q,
+            step,
+            self.model.scores["indptr"],
+            self.model.scores["indices"],
+            self.model.scores["num_docs"],
+        )
+
+        for row, query in enumerate(queries):
+            shift = int(shifts[row])
+            half = 0 if shift == 0 else 1 << (shift - 1)
+            dense = np.zeros(self.model.scores["num_docs"], dtype=np.int64)
+            for token in query:
+                start = self.model.scores["indptr"][token]
+                end = self.model.scores["indptr"][token + 1]
+                contribution = (
+                    data_q[start:end].astype(np.int64) + half
+                ) >> shift
+                dense[self.model.scores["indices"][start:end]] += contribution
+
+            # The per-column upper bound proves that uint8 accumulation cannot
+            # wrap, including when a query repeats a token.
+            upper_bound = sum(
+                (int(column_max[token]) + half) >> shift for token in query
+            )
+            self.assertLessEqual(upper_bound, 255)
+            self.assertLessEqual(int(dense.max()), 255)
+
+            result_step = float(step) * (1 << shift)
+            expected_values = np.sort(dense)[-k:][::-1] * result_step
+            np.testing.assert_allclose(scores[row], expected_values, rtol=1e-6)
+            np.testing.assert_allclose(
+                scores[row], dense[documents[row]] * result_step, rtol=1e-6
+            )
+
+    def test_adaptive_large_index_dispatch_and_long_query_fallback(self):
+        # A sparse synthetic index with a million logical documents exercises
+        # the cache-aware public dispatch without allocating a million-token
+        # corpus. All three token columns post to document zero.
+        scores = {
+            "data": np.ones(3, dtype=np.float32),
+            "indices": np.zeros(3, dtype=np.int64),
+            "indptr": np.arange(4, dtype=np.int64),
+            "num_docs": 1_000_000,
+        }
+        queries = [[0], [0, 1, 2], [0] * 24]
+        documents, result_scores = _retrieve_numba_functional(
+            queries,
+            scores,
+            k=3,
+            show_progress=False,
+            n_threads=1,
+            int_dtype="int64",
+            quantize="adaptive",
+        )
+
+        self.assertIn("data_q_adaptive", scores)
+        self.assertIn("q_column_max_adaptive", scores)
+        shifts = _adaptive_query_shifts(
+            np.concatenate(queries).astype(np.int64),
+            np.cumsum([0] + [len(query) for query in queries], dtype=np.int64),
+            scores["q_column_max_adaptive"],
+        )
+        np.testing.assert_array_equal(shifts, np.array([0, 1, 4], dtype=np.uint8))
+        self.assertEqual(documents.dtype, np.int64)
+        self.assertTrue(np.all(documents[:, 0] == 0))
+        self.assertTrue(np.all(np.diff(result_scores, axis=1) <= 0))
+
+        # The shift-four query is routed through uint16, so its score retains
+        # all 24 quantized contributions instead of downscaling them.
+        expected = (
+            24
+            * int(scores["data_q_adaptive"][0])
+            * float(scores["q_step_adaptive"])
+        )
+        self.assertAlmostEqual(float(result_scores[2, 0]), expected, places=5)
+
+    def test_adaptive_model_level_flag(self):
+        model = bm25s.BM25(backend="numba", quantize="adaptive")
+        model.index(
+            ([[1, 2, 3], [2, 3, 4], [3, 4, 5]] * 100, {i: i for i in range(6)}),
+            show_progress=False,
+        )
+        docs, scores = model.retrieve([[2, 3]], k=3, show_progress=False)
+        self.assertIn("data_q", model.scores)
+        self.assertNotIn("data_q_adaptive", model.scores)
+        self.assertEqual(docs.shape, (1, 3))
+        self.assertTrue(np.all(np.diff(scores, axis=1) <= 0))
+
     def test_model_level_flag(self):
         model = bm25s.BM25(backend="numba", quantize=True)
         model.index(
@@ -83,6 +216,16 @@ class TestNumbaQuantize(unittest.TestCase):
         )
         with self.assertRaises(ValueError):
             numpy_model.retrieve([[1]], k=1, show_progress=False, quantize=True)
+        with self.assertRaises(ValueError):
+            self.model.retrieve(
+                self.queries[:2],
+                k=5,
+                show_progress=False,
+                quantize="adaptive",
+                exact_ties=True,
+            )
+        with self.assertRaises(ValueError):
+            bm25s.BM25(backend="numba", quantize="unknown")
 
 
 if __name__ == "__main__":

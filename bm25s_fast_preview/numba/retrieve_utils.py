@@ -15,6 +15,15 @@ _compute_relevance_from_scores_jit_ready = njit(cache=True)(_compute_relevance_f
 # cannot contain a top-k document are skipped in the detailed pass.
 _SELECTION_CHUNK_SIZE = 512
 
+# Adaptive retrieval uses a 7-bit impact scale and a one-byte accumulator on
+# indexes large enough for dense score-array bandwidth to dominate. Smaller
+# indexes retain the original 8-bit/uint16 path, where an extra dispatch would
+# not pay for itself. Very long queries keep the 7-bit impacts but use uint16.
+_ADAPTIVE_QUANTIZATION_LEVELS = 127
+_ADAPTIVE_SELECTION_CHUNK_SIZE = 256
+_ADAPTIVE_MAX_SHIFT = 2
+_ADAPTIVE_MIN_NUM_DOCS = 1_000_000
+
 # Type signatures for which the exhaustive selection kernel has already been
 # compiled (see _retrieve_numba_functional)
 _EXHAUSTIVE_KERNEL_WARMED = set()
@@ -384,6 +393,234 @@ def _retrieve_internal_jitted_parallel_quantized(
     return topk_scores, topk_indices
 
 
+@njit(parallel=True, cache=True)
+def _build_adaptive_quantized_data(data, indptr):
+    """Build direct 7-bit impacts and per-token maxima."""
+    maximum = np.float32(0.0)
+    for posting in range(len(data)):
+        if data[posting] > maximum:
+            maximum = data[posting]
+
+    step = (
+        np.float64(maximum) / _ADAPTIVE_QUANTIZATION_LEVELS
+        if maximum > 0
+        else 1.0
+    )
+
+    data_q = np.empty(len(data), dtype=np.uint8)
+    for posting in prange(len(data)):
+        value = int(np.float64(data[posting]) / step + 0.5)
+        if value > _ADAPTIVE_QUANTIZATION_LEVELS:
+            value = _ADAPTIVE_QUANTIZATION_LEVELS
+        data_q[posting] = value
+
+    column_max = np.zeros(len(indptr) - 1, dtype=np.uint8)
+    for token in prange(len(column_max)):
+        maximum_q = np.uint8(0)
+        for posting in range(indptr[token], indptr[token + 1]):
+            if data_q[posting] > maximum_q:
+                maximum_q = data_q[posting]
+        column_max[token] = maximum_q
+
+    return data_q, np.float32(step), column_max
+
+
+@njit(parallel=True, cache=True)
+def _adaptive_query_shifts(
+    query_tokens_ids_flat: np.ndarray,
+    query_pointers: np.ndarray,
+    column_max: np.ndarray,
+):
+    """Return the finest overflow-safe power-of-two scale per query."""
+    n_queries = len(query_pointers) - 1
+    query_shifts = np.zeros(n_queries, dtype=np.uint8)
+    for query_idx in prange(n_queries):
+        query_start = query_pointers[query_idx]
+        query_end = query_pointers[query_idx + 1]
+        shift = 0
+        while True:
+            half = 0 if shift == 0 else 1 << (shift - 1)
+            upper_bound = 0
+            for query_pointer in range(query_start, query_end):
+                token = query_tokens_ids_flat[query_pointer]
+                upper_bound += (int(column_max[token]) + half) >> shift
+            if upper_bound <= 255:
+                break
+            shift += 1
+        query_shifts[query_idx] = shift
+    return query_shifts
+
+
+@njit(cache=True)
+def _gather_queries(query_tokens_ids_flat, query_pointers, query_indices):
+    """Pack selected queries into a contiguous flat/pointer representation."""
+    n_queries = len(query_indices)
+    total_tokens = 0
+    for output_idx in range(n_queries):
+        query_idx = query_indices[output_idx]
+        total_tokens += query_pointers[query_idx + 1] - query_pointers[query_idx]
+
+    gathered_tokens = np.empty(total_tokens, dtype=query_tokens_ids_flat.dtype)
+    gathered_pointers = np.empty(n_queries + 1, dtype=query_pointers.dtype)
+    gathered_pointers[0] = 0
+    position = 0
+    for output_idx in range(n_queries):
+        query_idx = query_indices[output_idx]
+        for source in range(
+            query_pointers[query_idx], query_pointers[query_idx + 1]
+        ):
+            gathered_tokens[position] = query_tokens_ids_flat[source]
+            position += 1
+        gathered_pointers[output_idx + 1] = position
+    return gathered_tokens, gathered_pointers
+
+
+@njit(parallel=True, cache=True)
+def _retrieve_internal_jitted_parallel_adaptive_quantized(
+    query_tokens_ids_flat: np.ndarray,
+    query_pointers: np.ndarray,
+    query_indices: np.ndarray,
+    query_shifts: np.ndarray,
+    k: int,
+    sorted: bool,
+    int_dtype: np.dtype,
+    data_q: np.ndarray,
+    step: np.float32,
+    indptr: np.ndarray,
+    indices: np.ndarray,
+    num_docs: int,
+):
+    """Retrieve overflow-safe queries with a one-byte score accumulator."""
+    n_queries = len(query_indices)
+    chunk = _ADAPTIVE_SELECTION_CHUNK_SIZE
+    n_chunks = (num_docs + chunk - 1) // chunk
+    topk_scores = np.zeros((n_queries, k), dtype=np.float32)
+    topk_indices = np.zeros((n_queries, k), dtype=int_dtype)
+
+    for output_idx in prange(n_queries):
+        query_idx = query_indices[output_idx]
+        query_start = query_pointers[query_idx]
+        query_end = query_pointers[query_idx + 1]
+        shift = int(query_shifts[query_idx])
+        scores = np.zeros(num_docs, dtype=np.uint8)
+        if shift == 0:
+            for query_pointer in range(query_start, query_end):
+                token = query_tokens_ids_flat[query_pointer]
+                for posting in range(indptr[token], indptr[token + 1]):
+                    scores[indices[posting]] += data_q[posting]
+        else:
+            half = 1 << (shift - 1)
+            for query_pointer in range(query_start, query_end):
+                token = query_tokens_ids_flat[query_pointer]
+                for posting in range(indptr[token], indptr[token + 1]):
+                    contribution = (int(data_q[posting]) + half) >> shift
+                    scores[indices[posting]] += np.uint8(contribution)
+
+        values = np.zeros(k, dtype=np.uint8)
+        result_indices = topk_indices[output_idx]
+        length = 0
+        tau = np.uint8(0)
+
+        if n_chunks > k:
+            chunk_maxes = np.empty(n_chunks, dtype=np.uint8)
+            for chunk_idx in range(n_chunks):
+                start = chunk_idx * chunk
+                end = min(start + chunk, num_docs)
+                m0 = np.uint8(0)
+                m1 = np.uint8(0)
+                m2 = np.uint8(0)
+                m3 = np.uint8(0)
+                document = start
+                while document + 4 <= end:
+                    m0 = max(m0, scores[document])
+                    m1 = max(m1, scores[document + 1])
+                    m2 = max(m2, scores[document + 2])
+                    m3 = max(m3, scores[document + 3])
+                    document += 4
+                while document < end:
+                    m0 = max(m0, scores[document])
+                    document += 1
+                chunk_maxes[chunk_idx] = max(max(m0, m1), max(m2, m3))
+
+            bound_values = np.empty(k, dtype=np.uint8)
+            bound_indices = np.empty(k, dtype=int_dtype)
+            bound_length = 0
+            for chunk_idx in range(n_chunks):
+                value = chunk_maxes[chunk_idx]
+                if bound_length < k:
+                    heap_push(
+                        bound_values,
+                        bound_indices,
+                        value,
+                        chunk_idx,
+                        bound_length,
+                    )
+                    bound_length += 1
+                elif value > bound_values[0]:
+                    bound_values[0] = value
+                    sift_up(bound_values, bound_indices, 0, bound_length)
+            fill_bound = bound_values[0]
+
+            for chunk_idx in range(n_chunks):
+                if length >= k:
+                    if chunk_maxes[chunk_idx] <= tau:
+                        continue
+                elif chunk_maxes[chunk_idx] < fill_bound:
+                    continue
+                start = chunk_idx * chunk
+                end = min(start + chunk, num_docs)
+                for document in range(start, end):
+                    value = scores[document]
+                    if length < k:
+                        if value >= fill_bound:
+                            heap_push(
+                                values,
+                                result_indices,
+                                value,
+                                document,
+                                length,
+                            )
+                            length += 1
+                            if length == k:
+                                tau = values[0]
+                    elif value > tau:
+                        values[0] = value
+                        result_indices[0] = document
+                        sift_up(values, result_indices, 0, length)
+                        tau = values[0]
+        else:
+            for document in range(num_docs):
+                value = scores[document]
+                if length < k:
+                    heap_push(values, result_indices, value, document, length)
+                    length += 1
+                    if length == k:
+                        tau = values[0]
+                elif value > tau:
+                    values[0] = value
+                    result_indices[0] = document
+                    sift_up(values, result_indices, 0, length)
+                    tau = values[0]
+
+        result_step = step * np.float32(1 << shift)
+        if sorted:
+            order = np.flip(np.argsort(values))
+            for rank in range(k):
+                topk_scores[output_idx, rank] = (
+                    np.float32(values[order[rank]]) * result_step
+                )
+            reordered_indices = result_indices[order]
+            for rank in range(k):
+                result_indices[rank] = reordered_indices[rank]
+        else:
+            for rank in range(k):
+                topk_scores[output_idx, rank] = (
+                    np.float32(values[rank]) * result_step
+                )
+
+    return topk_scores, topk_indices
+
+
 def _retrieve_numba_functional(
     query_tokens_ids,
     scores,
@@ -439,33 +676,124 @@ def _retrieve_numba_functional(
     query_pointers = np.cumsum([0] + [len(q) for q in query_tokens_ids], dtype=int_dtype)
     query_tokens_ids_flat = np.concatenate(query_tokens_ids).astype(int_dtype)
 
+    if quantize not in (False, True, "adaptive"):
+        raise ValueError("quantize must be False, True, or 'adaptive'.")
+
     if quantize:
         if nonoccurrence_array is not None:
             raise ValueError(
-                "quantize=True is not supported with the 'bm25l'/'bm25+' methods."
+                "Quantized retrieval is not supported with the 'bm25l'/'bm25+' methods."
             )
         if weight_mask is not None:
-            raise ValueError("quantize=True is not supported with weight_mask.")
+            raise ValueError("Quantized retrieval is not supported with weight_mask.")
         if exact_ties:
             raise ValueError(
-                "quantize=True computes approximate scores and cannot honor exact_ties=True."
+                "Quantized retrieval computes approximate scores and cannot honor "
+                "exact_ties=True."
             )
-        # the quantized postings are derived from the float index once and
-        # cached on the scores dict (save/load only persists the named arrays)
-        if "data_q" not in scores:
-            scores["data_q"], scores["q_step"] = _build_quantized_data(scores["data"])
-        retrieved_scores, retrieved_indices = _retrieve_internal_jitted_parallel_quantized(
-            query_tokens_ids_flat=query_tokens_ids_flat,
-            query_pointers=query_pointers,
-            k=k,
-            sorted=sorted,
-            int_dtype=np.dtype(int_dtype),
-            data_q=scores["data_q"],
-            step=scores["q_step"],
-            indptr=scores["indptr"],
-            indices=scores["indices"],
-            num_docs=scores["num_docs"],
-        )
+        # Quantized postings are derived from the float index once and cached
+        # on the scores dict (save/load only persists the named arrays).
+        if (
+            quantize == "adaptive"
+            and scores["num_docs"] >= _ADAPTIVE_MIN_NUM_DOCS
+        ):
+            if "data_q_adaptive" not in scores:
+                (
+                    scores["data_q_adaptive"],
+                    scores["q_step_adaptive"],
+                    scores["q_column_max_adaptive"],
+                ) = _build_adaptive_quantized_data(
+                    scores["data"], scores["indptr"]
+                )
+            query_shifts = _adaptive_query_shifts(
+                query_tokens_ids_flat,
+                query_pointers,
+                scores["q_column_max_adaptive"],
+            )
+            fast_queries = np.flatnonzero(
+                query_shifts <= _ADAPTIVE_MAX_SHIFT
+            ).astype(int_dtype)
+            n_queries = len(query_pointers) - 1
+            adaptive_kwargs = dict(
+                query_tokens_ids_flat=query_tokens_ids_flat,
+                query_pointers=query_pointers,
+                k=k,
+                sorted=sorted,
+                int_dtype=np.dtype(int_dtype),
+                data_q=scores["data_q_adaptive"],
+                step=scores["q_step_adaptive"],
+                indptr=scores["indptr"],
+                indices=scores["indices"],
+                num_docs=scores["num_docs"],
+            )
+            if len(fast_queries) == n_queries:
+                (
+                    retrieved_scores,
+                    retrieved_indices,
+                ) = _retrieve_internal_jitted_parallel_adaptive_quantized(
+                    query_indices=fast_queries,
+                    query_shifts=query_shifts,
+                    **adaptive_kwargs,
+                )
+            elif len(fast_queries) == 0:
+                (
+                    retrieved_scores,
+                    retrieved_indices,
+                ) = _retrieve_internal_jitted_parallel_quantized(
+                    **adaptive_kwargs
+                )
+            else:
+                fallback_queries = np.flatnonzero(
+                    query_shifts > _ADAPTIVE_MAX_SHIFT
+                ).astype(int_dtype)
+                fast_scores, fast_indices = (
+                    _retrieve_internal_jitted_parallel_adaptive_quantized(
+                        query_indices=fast_queries,
+                        query_shifts=query_shifts,
+                        **adaptive_kwargs,
+                    )
+                )
+                fallback_tokens, fallback_pointers = _gather_queries(
+                    query_tokens_ids_flat,
+                    query_pointers,
+                    fallback_queries,
+                )
+                fallback_kwargs = adaptive_kwargs.copy()
+                fallback_kwargs["query_tokens_ids_flat"] = fallback_tokens
+                fallback_kwargs["query_pointers"] = fallback_pointers
+                fallback_scores, fallback_indices = (
+                    _retrieve_internal_jitted_parallel_quantized(
+                        **fallback_kwargs,
+                    )
+                )
+                retrieved_scores = np.empty((n_queries, k), dtype=np.float32)
+                retrieved_indices = np.empty(
+                    (n_queries, k), dtype=np.dtype(int_dtype)
+                )
+                retrieved_scores[fast_queries] = fast_scores
+                retrieved_indices[fast_queries] = fast_indices
+                retrieved_scores[fallback_queries] = fallback_scores
+                retrieved_indices[fallback_queries] = fallback_indices
+        else:
+            if "data_q" not in scores:
+                scores["data_q"], scores["q_step"] = _build_quantized_data(
+                    scores["data"]
+                )
+            (
+                retrieved_scores,
+                retrieved_indices,
+            ) = _retrieve_internal_jitted_parallel_quantized(
+                query_tokens_ids_flat=query_tokens_ids_flat,
+                query_pointers=query_pointers,
+                k=k,
+                sorted=sorted,
+                int_dtype=np.dtype(int_dtype),
+                data_q=scores["data_q"],
+                step=scores["q_step"],
+                indptr=scores["indptr"],
+                indices=scores["indices"],
+                num_docs=scores["num_docs"],
+            )
     elif nonoccurrence_array is None:
         kernel_kwargs = dict(
             k=k,

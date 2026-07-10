@@ -225,20 +225,25 @@ class BM25:
             If True, it will automatically compile the JIT functions when using the numba backend.
             This may take some time during the first run, but will speed up subsequent runs.
 
-        quantize : bool
+        quantize : bool or str
             Only used by the numba backend. If True, retrieval scores postings with
-            8-bit quantized impacts instead of float32, which substantially speeds up
-            retrieval on large corpora. Returned scores are approximate (each
-            document score is off by at most ~half a quantization step per query
-            term), which can slightly reorder documents with near-identical scores;
-            ranking quality is typically unaffected. Not supported together with
-            `weight_mask`, `exact_ties`, or the 'bm25l'/'bm25+' methods.
+            8-bit impacts in a uint16 accumulator. If ``"adaptive"``, indexes of
+            at least one million documents use 7-bit impacts and a query-specific
+            power-of-two scale in a uint8 accumulator; unusually long queries
+            automatically retain a uint16 accumulator. Smaller indexes use the
+            original 8-bit mode, where the extra dispatch does not improve
+            throughput. Both modes return approximate scores and can slightly
+            reorder documents with near-identical scores. Quantization is not
+            supported together with `weight_mask`, `exact_ties`, or the
+            'bm25l'/'bm25+' methods.
         """
         self.k1 = k1
         self.b = b
         self.delta = delta
         self.dtype = dtype
         self.int_dtype = int_dtype
+        if quantize not in (False, True, "adaptive"):
+            raise ValueError("quantize must be False, True, or 'adaptive'.")
         self.quantize = quantize
         self.method = method
         self.idf_method = idf_method if idf_method is not None else method
@@ -806,7 +811,7 @@ class BM25:
         backend_selection: str = "auto",
         weight_mask: np.ndarray = None,
         exact_ties: bool = False,
-        quantize: bool = None,
+        quantize: Union[bool, str] = None,
     ):
         """
         Retrieve the top-k documents for each query (tokenized).
@@ -871,10 +876,12 @@ class BM25:
             ordered exactly as the original exhaustive scan would, at the cost of
             retrieval speed on corpora with many tied scores.
 
-        quantize : bool
-            Only used by the numba backend. If True, retrieval scores postings with
-            8-bit quantized impacts (see the `BM25` constructor parameter of the same
-            name). If None (default), the value passed to the constructor is used.
+        quantize : bool or str
+            Only used by the numba backend. If True, retrieval uses the original
+            8-bit impact mode. If ``"adaptive"``, retrieval chooses between the
+            one-byte large-index path and the higher-precision uint16 fallback per
+            index and query. See the `BM25` constructor parameter of the same
+            name. If None (default), the value passed to the constructor is used.
 
         Returns
         -------
@@ -892,8 +899,12 @@ class BM25:
         """
         if quantize is None:
             quantize = getattr(self, "quantize", False)
+        if quantize not in (False, True, "adaptive"):
+            raise ValueError("quantize must be False, True, or 'adaptive'.")
         if quantize and self.backend != "numba":
-            raise ValueError("quantize=True is only supported with backend='numba'.")
+            raise ValueError(
+                "Quantized retrieval is only supported with backend='numba'."
+            )
 
         num_docs = self.scores["num_docs"]
         if k > num_docs:
