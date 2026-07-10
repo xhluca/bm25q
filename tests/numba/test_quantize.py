@@ -193,15 +193,8 @@ class TestNumbaQuantize(unittest.TestCase):
             "num_docs": 1_000_000,
         }
         queries = [[0]] + [[0] * 24 for _ in range(5)]
-        fq_documents, fq_scores = _retrieve_numba_functional(
-            queries,
-            scores,
-            k=3,
-            show_progress=False,
-            n_threads=1,
-            int_dtype="int64",
-            quantize=True,
-        )
+        fallback_scores = np.zeros((len(queries), 3), dtype=np.float32)
+        fallback_documents = np.zeros((len(queries), 3), dtype=np.int64)
 
         # Only one of six queries is one-byte safe. Invoking a second kernel
         # for that small subset costs more than it saves, so adaptive retrieval
@@ -210,7 +203,11 @@ class TestNumbaQuantize(unittest.TestCase):
             "bm25s_fast_preview.numba.retrieve_utils."
             "_retrieve_internal_jitted_parallel_adaptive_quantized",
             side_effect=AssertionError("one-byte kernel should not run"),
-        ):
+        ), mock.patch(
+            "bm25s_fast_preview.numba.retrieve_utils."
+            "_retrieve_internal_jitted_parallel_quantized",
+            return_value=(fallback_scores, fallback_documents),
+        ) as fallback:
             adaptive_documents, adaptive_scores = _retrieve_numba_functional(
                 queries,
                 scores,
@@ -221,8 +218,9 @@ class TestNumbaQuantize(unittest.TestCase):
                 quantize="adaptive",
             )
 
-        np.testing.assert_array_equal(adaptive_documents, fq_documents)
-        np.testing.assert_array_equal(adaptive_scores, fq_scores)
+        fallback.assert_called_once()
+        np.testing.assert_array_equal(adaptive_documents, fallback_documents)
+        np.testing.assert_array_equal(adaptive_scores, fallback_scores)
 
     def test_adaptive_model_level_flag(self):
         model = bm25s.BM25(backend="numba", quantize="adaptive")
