@@ -25,6 +25,10 @@ _ADAPTIVE_QUANTIZATION_LEVELS = 127
 _ADAPTIVE_SELECTION_CHUNK_SIZE = 256
 _ADAPTIVE_MAX_SHIFT = 0
 _ADAPTIVE_MIN_NUM_DOCS = 1_000_000
+# Mixed dispatch launches two kernels and merges two top-k matrices. Below
+# this yield, the small one-byte subset cannot amortize that fixed work; using
+# FQ for the whole batch is faster and preserves its higher impact precision.
+_ADAPTIVE_MIN_ONE_BYTE_FRACTION = 0.20
 try:
     _NUMBA_MAJOR_MINOR = tuple(
         int(part) for part in numba.__version__.split(".")[:2]
@@ -741,6 +745,11 @@ def _retrieve_numba_functional(
                 query_shifts <= _ADAPTIVE_MAX_SHIFT
             ).astype(int_dtype)
             n_queries = len(query_pointers) - 1
+            if (
+                len(fast_queries)
+                < _ADAPTIVE_MIN_ONE_BYTE_FRACTION * n_queries
+            ):
+                fast_queries = np.empty(0, dtype=int_dtype)
             fallback_quantized = None
             if len(fast_queries) < n_queries:
                 # Scaled 7-bit impacts eventually lose more precision than the

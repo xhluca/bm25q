@@ -185,6 +185,45 @@ class TestNumbaQuantize(unittest.TestCase):
         )
         self.assertAlmostEqual(float(result_scores[2, 0]), expected, places=5)
 
+    def test_adaptive_low_yield_batch_uses_fq_fallback(self):
+        scores = {
+            "data": np.array([0.37, 0.83, 1.0], dtype=np.float32),
+            "indices": np.zeros(3, dtype=np.int64),
+            "indptr": np.arange(4, dtype=np.int64),
+            "num_docs": 1_000_000,
+        }
+        queries = [[0]] + [[0] * 24 for _ in range(5)]
+        fq_documents, fq_scores = _retrieve_numba_functional(
+            queries,
+            scores,
+            k=3,
+            show_progress=False,
+            n_threads=1,
+            int_dtype="int64",
+            quantize=True,
+        )
+
+        # Only one of six queries is one-byte safe. Invoking a second kernel
+        # for that small subset costs more than it saves, so adaptive retrieval
+        # deliberately preserves the FQ result for the complete batch.
+        with mock.patch(
+            "bm25s_fast_preview.numba.retrieve_utils."
+            "_retrieve_internal_jitted_parallel_adaptive_quantized",
+            side_effect=AssertionError("one-byte kernel should not run"),
+        ):
+            adaptive_documents, adaptive_scores = _retrieve_numba_functional(
+                queries,
+                scores,
+                k=3,
+                show_progress=False,
+                n_threads=1,
+                int_dtype="int64",
+                quantize="adaptive",
+            )
+
+        np.testing.assert_array_equal(adaptive_documents, fq_documents)
+        np.testing.assert_array_equal(adaptive_scores, fq_scores)
+
     def test_adaptive_model_level_flag(self):
         model = bm25s.BM25(backend="numba", quantize="adaptive")
         model.index(

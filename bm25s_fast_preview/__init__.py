@@ -231,8 +231,10 @@ class BM25:
             at least one million documents use 7-bit impacts in a uint8 accumulator
             only when summed per-token maxima prove that the query cannot overflow.
             Queries that would require any downscale retain the original 8-bit
-            impacts and uint16 accumulator. Smaller indexes also use the original
-            8-bit mode, where the extra dispatch does not improve throughput. Numba
+            impacts and uint16 accumulator. A mixed batch also retains that mode
+            when fewer than 20% of its queries qualify, because the small subset
+            cannot amortize a second kernel launch and result merge. Smaller
+            indexes use the original 8-bit mode as well. Numba
             0.62 or newer is required for efficient uint8 code generation; older
             Numba versions safely fall back to the original 8-bit mode. Both modes
             return approximate scores and can slightly reorder documents with
@@ -883,8 +885,9 @@ class BM25:
             8-bit impact mode. If ``"adaptive"``, million-document indexes use
             the one-byte path only for queries whose summed token-column maxima
             prove that unscaled uint8 accumulation cannot overflow. All other
-            queries, and all smaller indexes, retain the original 8-bit/uint16
-            mode. Numba versions older than 0.62 also retain that mode because
+            queries retain the original 8-bit/uint16 mode; so does the whole batch
+            when fewer than 20% of its queries qualify, and every smaller index.
+            Numba versions older than 0.62 also retain that mode because
             their uint8 code generation is slower. See the `BM25` constructor
             parameter of the same name. If None (default), the value passed to the
             constructor is used.
