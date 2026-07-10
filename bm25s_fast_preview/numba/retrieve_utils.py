@@ -976,15 +976,10 @@ def _retrieve_numba_functional(
                 scores["data_q"], scores["q_step"] = _build_quantized_data(
                     scores["data"]
                 )
-            quantized_retriever = (
-                _retrieve_internal_jitted_parallel_quantized_histogram
-                if quantize == "adaptive"
-                else _retrieve_internal_jitted_parallel_quantized
-            )
             (
                 retrieved_scores,
                 retrieved_indices,
-            ) = quantized_retriever(
+            ) = _retrieve_internal_jitted_parallel_quantized(
                 query_tokens_ids_flat=query_tokens_ids_flat,
                 query_pointers=query_pointers,
                 k=k,
