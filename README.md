@@ -753,10 +753,10 @@ If you use `bm25s` in your work, please use the following bibtex:
 |---|---:|---:|
 | Tokenize corpus | 150.8 s | **41.5 s (3.6×)** — new `n_jobs=` parallel tokenizer |
 | Index | 96.5 s | **12.5 s (7.7×)** — compiled CSC builder |
-| Query (numba, k=1000, exact) | 14.6 s | **12.4 s (1.2×)** — threshold-primed selection |
-| Query (numba, k=1000, `quantize=True`) | 14.6 s | **7.5 s (1.9×)** — opt-in 8-bit quantized retrieval |
-| Query (numba, k=1000, `quantize="adaptive"`) | 14.6 s | **~6.1 s (2.4×)** — adaptive one-byte retrieval |
-| **End-to-end (exact)** | **261.9 s** | **66.4 s (~3.9×)** |
+| Query (numba, k=1000, exact) | 15.52 s | **12.31 s (1.26×)** — threshold-primed selection |
+| Query (numba, k=1000, `quantize=True`) | 15.52 s | **8.09 s (1.92×)** — opt-in 8-bit quantized retrieval |
+| Query (numba, k=1000, `quantize="adaptive"`) | 15.52 s | **6.52 s (2.38×)** — quality-bounded one-byte retrieval |
+| **End-to-end (exact)** | **262.8 s** | **66.3 s (~4.0×)** |
 
 ### The changes
 
@@ -766,9 +766,9 @@ If you use `bm25s` in your work, please use the following bibtex:
 
 3. **Threshold-primed exact retrieval** — ~1.2× at k=1000, up to ~1.5× at small k. The numba top-k selection is primed with the k-th-largest 512-document-chunk maximum (a provable lower bound on the k-th best score), so most chunks are skipped. Results are identical; `retrieve(..., exact_ties=True)` reproduces the old kernel bit-for-bit, including tie order.
 
-4. **Opt-in 8-bit quantized retrieval** — ~1.5–2× on large corpora. `BM25(backend="numba", quantize=True)` (or `retrieve(..., quantize=True)`) scores uint8-quantized impacts in a uint16 accumulator, halving the bytes moved. Scores are approximate but ranking quality is within tie-level noise (nq NDCG@10 0.28521 vs 0.28496 exact; msmarco 2.0× at NDCG@10 0.21923 vs 0.21891). Not compatible with `weight_mask`, `exact_ties`, or the bm25l/bm25+ methods.
+4. **Opt-in 8-bit quantized retrieval** — ~1.5–2× on large corpora. `BM25(backend="numba", quantize=True)` (or `retrieve(..., quantize=True)`) scores uint8-quantized impacts in a uint16 accumulator, halving the bytes moved. Scores are approximate but ranking quality is within tie-level noise (nq NDCG@10 0.28521 vs 0.28496 exact; msmarco NDCG@10 0.21923 vs 0.21891 exact). Not compatible with `weight_mask`, `exact_ties`, or the bm25l/bm25+ methods.
 
-5. **Adaptive one-byte retrieval** — `BM25(backend="numba", quantize="adaptive")` uses direct 7-bit impacts and a query-specific overflow-safe scale in a uint8 accumulator on million-document indexes. Queries requiring more than a 4× downscale automatically use uint16; smaller indexes retain the higher-precision `quantize=True` path because their score arrays already fit in cache. On single-thread cached-index samples at k=1000, it is **1.23× faster than `quantize=True` on nq** and **1.65× faster on msmarco** (respectively 1.90× and 5.63× faster than released `bm25s` 0.3.9). NDCG@10 / Recall@1000 changed by −0.03% / +0.02% on nq and −0.06% / +0.05% on msmarco. Across eight additional BEIR collections routed through the small-index fallback, the largest observed relative metric change was 0.434%.
+5. **Quality-bounded one-byte retrieval (FQ-Sol)** — `BM25(backend="numba", quantize="adaptive")` uses direct 7-bit impacts on million-document indexes and sums per-token maxima before retrieval. Only queries whose unscaled score is provably bounded by 255 use a uint8 accumulator; every query that would require downscaling retains the original 8-bit FQ impacts and uint16 accumulator. Smaller indexes also retain FQ. The integer top-k pass uses an exact 256-bin threshold histogram and explicit four-lane maximum reductions instead of a size-k chunk-bound heap. On the full scored splits at one thread and k=1000, FQ-Sol is **1.24× faster than FQ on nq** and **1.94× faster on msmarco** (2.38× and 4.77× faster than released `bm25s` 0.3.9). NDCG@10 / Recall@1000 changed by +0.098% / +0.022% on nq and −0.071% / +0.101% on msmarco. Across 11 local BEIR collections and 37,353 complete queries, the largest relative metric change was 0.434%.
 
    ```python
    retriever = bm25s.BM25(backend="numba", quantize="adaptive")

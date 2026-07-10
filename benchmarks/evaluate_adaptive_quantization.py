@@ -20,7 +20,10 @@ import Stemmer
 from numba import set_num_threads
 
 import bm25s_fast_preview as bm25s
-from bm25s_fast_preview.numba.retrieve_utils import _adaptive_query_shifts
+from bm25s_fast_preview.numba.retrieve_utils import (
+    _ADAPTIVE_MAX_SHIFT,
+    _adaptive_query_shifts,
+)
 
 
 def load_qrels(path: Path) -> dict[str, dict[str, int]]:
@@ -123,10 +126,12 @@ def run_dataset(path: Path, threads: int, top_k: int, max_delta: float):
     k = min(top_k, len(document_ids))
     set_num_threads(threads)
 
-    warm_queries = query_tokens[: min(2, len(query_tokens))]
+    # Warm every query/mode, not just a short prefix: adaptive retrieval can
+    # compile distinct all-fast, all-fallback, and mixed dispatches. This also
+    # builds both lazy quantized posting arrays before any reported timing.
     for mode in (False, True, "adaptive"):
         model.retrieve(
-            warm_queries, k=min(10, k), quantize=mode, show_progress=False
+            query_tokens, k=k, quantize=mode, show_progress=False
         )
 
     outputs = {}
@@ -156,7 +161,7 @@ def run_dataset(path: Path, threads: int, top_k: int, max_delta: float):
         shifts = _adaptive_query_shifts(
             flat, pointers, model.scores["q_column_max_adaptive"]
         )
-        fast = shifts <= 2
+        fast = shifts <= _ADAPTIVE_MAX_SHIFT
         print(
             f"  one-byte queries: {np.mean(fast):.1%} "
             f"(unscaled={np.mean(shifts == 0):.1%}, "

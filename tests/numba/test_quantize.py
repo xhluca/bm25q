@@ -167,12 +167,20 @@ class TestNumbaQuantize(unittest.TestCase):
         self.assertTrue(np.all(documents[:, 0] == 0))
         self.assertTrue(np.all(np.diff(result_scores, axis=1) <= 0))
 
-        # The shift-four query is routed through uint16, so its score retains
-        # all 24 quantized contributions instead of downscaling them.
+        # Both scaled queries are routed through the original 8-bit/uint16
+        # path, so they retain FQ precision instead of widening coarse 7-bit
+        # adaptive impacts.
+        self.assertIn("data_q", scores)
+        expected_scaled = (
+            3 * int(scores["data_q"][0]) * float(scores["q_step"])
+        )
+        self.assertAlmostEqual(
+            float(result_scores[1, 0]), expected_scaled, places=5
+        )
         expected = (
             24
-            * int(scores["data_q_adaptive"][0])
-            * float(scores["q_step_adaptive"])
+            * int(scores["data_q"][0])
+            * float(scores["q_step"])
         )
         self.assertAlmostEqual(float(result_scores[2, 0]), expected, places=5)
 

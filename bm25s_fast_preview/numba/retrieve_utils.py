@@ -18,10 +18,11 @@ _SELECTION_CHUNK_SIZE = 512
 # Adaptive retrieval uses a 7-bit impact scale and a one-byte accumulator on
 # indexes large enough for dense score-array bandwidth to dominate. Smaller
 # indexes retain the original 8-bit/uint16 path, where an extra dispatch would
-# not pay for itself. Very long queries keep the 7-bit impacts but use uint16.
+# not pay for itself. Queries that need any downscale retain the original
+# 8-bit impacts and uint16 accumulator instead of spending relevance precision.
 _ADAPTIVE_QUANTIZATION_LEVELS = 127
 _ADAPTIVE_SELECTION_CHUNK_SIZE = 256
-_ADAPTIVE_MAX_SHIFT = 2
+_ADAPTIVE_MAX_SHIFT = 0
 _ADAPTIVE_MIN_NUM_DOCS = 1_000_000
 
 # Type signatures for which the exhaustive selection kernel has already been
@@ -523,6 +524,7 @@ def _retrieve_internal_jitted_parallel_adaptive_quantized(
 
         if n_chunks > k:
             chunk_maxes = np.empty(n_chunks, dtype=np.uint8)
+            chunk_max_counts = np.zeros(256, dtype=np.int32)
             for chunk_idx in range(n_chunks):
                 start = chunk_idx * chunk
                 end = min(start + chunk, num_docs)
@@ -532,34 +534,39 @@ def _retrieve_internal_jitted_parallel_adaptive_quantized(
                 m3 = np.uint8(0)
                 document = start
                 while document + 4 <= end:
-                    m0 = max(m0, scores[document])
-                    m1 = max(m1, scores[document + 1])
-                    m2 = max(m2, scores[document + 2])
-                    m3 = max(m3, scores[document + 3])
+                    if scores[document] > m0:
+                        m0 = scores[document]
+                    if scores[document + 1] > m1:
+                        m1 = scores[document + 1]
+                    if scores[document + 2] > m2:
+                        m2 = scores[document + 2]
+                    if scores[document + 3] > m3:
+                        m3 = scores[document + 3]
                     document += 4
                 while document < end:
-                    m0 = max(m0, scores[document])
+                    if scores[document] > m0:
+                        m0 = scores[document]
                     document += 1
-                chunk_maxes[chunk_idx] = max(max(m0, m1), max(m2, m3))
+                if m1 > m0:
+                    m0 = m1
+                if m2 > m0:
+                    m0 = m2
+                if m3 > m0:
+                    m0 = m3
+                chunk_maximum = m0
+                chunk_maxes[chunk_idx] = chunk_maximum
+                chunk_max_counts[int(chunk_maximum)] += 1
 
-            bound_values = np.empty(k, dtype=np.uint8)
-            bound_indices = np.empty(k, dtype=int_dtype)
-            bound_length = 0
-            for chunk_idx in range(n_chunks):
-                value = chunk_maxes[chunk_idx]
-                if bound_length < k:
-                    heap_push(
-                        bound_values,
-                        bound_indices,
-                        value,
-                        chunk_idx,
-                        bound_length,
-                    )
-                    bound_length += 1
-                elif value > bound_values[0]:
-                    bound_values[0] = value
-                    sift_up(bound_values, bound_indices, 0, bound_length)
-            fill_bound = bound_values[0]
+            # Adaptive scores have only 256 possible values. A tiny histogram
+            # finds the kth-largest chunk maximum exactly, without maintaining
+            # and sifting a size-k heap over every chunk.
+            chunks_seen = 0
+            fill_bound = np.uint8(0)
+            for value in range(255, -1, -1):
+                chunks_seen += chunk_max_counts[value]
+                if chunks_seen >= k:
+                    fill_bound = np.uint8(value)
+                    break
 
             for chunk_idx in range(n_chunks):
                 if length >= k:
@@ -714,6 +721,20 @@ def _retrieve_numba_functional(
                 query_shifts <= _ADAPTIVE_MAX_SHIFT
             ).astype(int_dtype)
             n_queries = len(query_pointers) - 1
+            fallback_quantized = None
+            if len(fast_queries) < n_queries:
+                # Scaled 7-bit impacts eventually lose more precision than the
+                # one-byte accumulator saves. Riskier queries use the original
+                # 8-bit FQ representation rather than merely widening the
+                # coarser adaptive impacts to uint16.
+                if "data_q" not in scores:
+                    scores["data_q"], scores["q_step"] = _build_quantized_data(
+                        scores["data"]
+                    )
+                fallback_quantized = dict(
+                    data_q=scores["data_q"],
+                    step=scores["q_step"],
+                )
             adaptive_kwargs = dict(
                 query_tokens_ids_flat=query_tokens_ids_flat,
                 query_pointers=query_pointers,
@@ -736,11 +757,13 @@ def _retrieve_numba_functional(
                     **adaptive_kwargs,
                 )
             elif len(fast_queries) == 0:
+                fallback_kwargs = adaptive_kwargs.copy()
+                fallback_kwargs.update(fallback_quantized)
                 (
                     retrieved_scores,
                     retrieved_indices,
                 ) = _retrieve_internal_jitted_parallel_quantized(
-                    **adaptive_kwargs
+                    **fallback_kwargs
                 )
             else:
                 fallback_queries = np.flatnonzero(
@@ -761,6 +784,7 @@ def _retrieve_numba_functional(
                 fallback_kwargs = adaptive_kwargs.copy()
                 fallback_kwargs["query_tokens_ids_flat"] = fallback_tokens
                 fallback_kwargs["query_pointers"] = fallback_pointers
+                fallback_kwargs.update(fallback_quantized)
                 fallback_scores, fallback_indices = (
                     _retrieve_internal_jitted_parallel_quantized(
                         **fallback_kwargs,

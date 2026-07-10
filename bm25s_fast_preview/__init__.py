@@ -228,14 +228,14 @@ class BM25:
         quantize : bool or str
             Only used by the numba backend. If True, retrieval scores postings with
             8-bit impacts in a uint16 accumulator. If ``"adaptive"``, indexes of
-            at least one million documents use 7-bit impacts and a query-specific
-            power-of-two scale in a uint8 accumulator; unusually long queries
-            automatically retain a uint16 accumulator. Smaller indexes use the
-            original 8-bit mode, where the extra dispatch does not improve
-            throughput. Both modes return approximate scores and can slightly
-            reorder documents with near-identical scores. Quantization is not
-            supported together with `weight_mask`, `exact_ties`, or the
-            'bm25l'/'bm25+' methods.
+            at least one million documents use 7-bit impacts in a uint8 accumulator
+            only when summed per-token maxima prove that the query cannot overflow.
+            Queries that would require any downscale retain the original 8-bit
+            impacts and uint16 accumulator. Smaller indexes also use the original
+            8-bit mode, where the extra dispatch does not improve throughput. Both
+            modes return approximate scores and can slightly reorder documents with
+            near-identical scores. Quantization is not supported together with
+            `weight_mask`, `exact_ties`, or the 'bm25l'/'bm25+' methods.
         """
         self.k1 = k1
         self.b = b
@@ -878,10 +878,12 @@ class BM25:
 
         quantize : bool or str
             Only used by the numba backend. If True, retrieval uses the original
-            8-bit impact mode. If ``"adaptive"``, retrieval chooses between the
-            one-byte large-index path and the higher-precision uint16 fallback per
-            index and query. See the `BM25` constructor parameter of the same
-            name. If None (default), the value passed to the constructor is used.
+            8-bit impact mode. If ``"adaptive"``, million-document indexes use
+            the one-byte path only for queries whose summed token-column maxima
+            prove that unscaled uint8 accumulation cannot overflow. All other
+            queries, and all smaller indexes, retain the original 8-bit/uint16
+            mode. See the `BM25` constructor parameter of the same name. If None
+            (default), the value passed to the constructor is used.
 
         Returns
         -------
