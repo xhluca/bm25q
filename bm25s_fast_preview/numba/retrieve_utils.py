@@ -29,6 +29,8 @@ _ADAPTIVE_MIN_NUM_DOCS = 1_000_000
 # this yield, the small one-byte subset cannot amortize that fixed work; using
 # FQ for the whole batch is faster and preserves its higher impact precision.
 _ADAPTIVE_MIN_ONE_BYTE_FRACTION = 0.20
+# The dynamic uint16 histogram wins once its JIT specialization and allocation
+# are amortized across a real batch; tiny batches retain the original FQ heap.
 _FQ_HISTOGRAM_MIN_QUERIES = 256
 try:
     _NUMBA_MAJOR_MINOR = tuple(
