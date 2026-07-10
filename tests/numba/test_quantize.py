@@ -205,7 +205,7 @@ class TestNumbaQuantize(unittest.TestCase):
             side_effect=AssertionError("one-byte kernel should not run"),
         ), mock.patch(
             "bm25s_fast_preview.numba.retrieve_utils."
-            "_retrieve_internal_jitted_parallel_quantized",
+            "_retrieve_internal_jitted_parallel_quantized_histogram",
             return_value=(fallback_scores, fallback_documents),
         ) as fallback:
             adaptive_documents, adaptive_scores = _retrieve_numba_functional(

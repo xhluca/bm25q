@@ -408,6 +408,150 @@ def _retrieve_internal_jitted_parallel_quantized(
 
 
 @njit(parallel=True, cache=True)
+def _retrieve_internal_jitted_parallel_quantized_histogram(
+    query_tokens_ids_flat: np.ndarray,
+    query_pointers: np.ndarray,
+    k: int,
+    sorted: bool,
+    int_dtype: np.dtype,
+    data_q: np.ndarray,
+    step: np.float32,
+    indptr: np.ndarray,
+    indices: np.ndarray,
+    num_docs: int,
+):
+    """Retrieve FQ scores using an exact, dynamically bounded histogram."""
+    n_queries = len(query_pointers) - 1
+    chunk = _SELECTION_CHUNK_SIZE
+    n_chunks = (num_docs + chunk - 1) // chunk
+    topk_scores = np.zeros((n_queries, k), dtype=np.float32)
+    topk_indices = np.zeros((n_queries, k), dtype=int_dtype)
+
+    for query_idx in prange(n_queries):
+        scores = np.zeros(num_docs, dtype=np.uint16)
+        for query_pointer in range(
+            query_pointers[query_idx], query_pointers[query_idx + 1]
+        ):
+            token = query_tokens_ids_flat[query_pointer]
+            for posting in range(indptr[token], indptr[token + 1]):
+                scores[indices[posting]] += data_q[posting]
+
+        values = np.zeros(k, dtype=np.int64)
+        result_indices = topk_indices[query_idx]
+        length = 0
+        tau = np.int64(-1)
+
+        if n_chunks > k:
+            chunk_maxes = np.empty(n_chunks, dtype=np.uint16)
+            largest_chunk_maximum = np.uint16(0)
+            for chunk_idx in range(n_chunks):
+                start = chunk_idx * chunk
+                end = min(start + chunk, num_docs)
+                m0 = np.uint16(0)
+                m1 = np.uint16(0)
+                m2 = np.uint16(0)
+                m3 = np.uint16(0)
+                document = start
+                while document + 4 <= end:
+                    if scores[document] > m0:
+                        m0 = scores[document]
+                    if scores[document + 1] > m1:
+                        m1 = scores[document + 1]
+                    if scores[document + 2] > m2:
+                        m2 = scores[document + 2]
+                    if scores[document + 3] > m3:
+                        m3 = scores[document + 3]
+                    document += 4
+                while document < end:
+                    if scores[document] > m0:
+                        m0 = scores[document]
+                    document += 1
+                if m1 > m0:
+                    m0 = m1
+                if m2 > m0:
+                    m0 = m2
+                if m3 > m0:
+                    m0 = m3
+                chunk_maxes[chunk_idx] = m0
+                if m0 > largest_chunk_maximum:
+                    largest_chunk_maximum = m0
+
+            # FQ uses a uint16 accumulator, but real query maxima occupy only
+            # a small prefix of that range. Size the exact histogram to the
+            # observed maximum instead of clearing all 65,536 bins per query.
+            chunk_max_counts = np.zeros(
+                int(largest_chunk_maximum) + 1, dtype=np.int32
+            )
+            for chunk_idx in range(n_chunks):
+                chunk_max_counts[int(chunk_maxes[chunk_idx])] += 1
+
+            chunks_seen = 0
+            fill_bound = np.int64(0)
+            for value in range(len(chunk_max_counts) - 1, -1, -1):
+                chunks_seen += chunk_max_counts[value]
+                if chunks_seen >= k:
+                    fill_bound = np.int64(value)
+                    break
+
+            for chunk_idx in range(n_chunks):
+                chunk_maximum = np.int64(chunk_maxes[chunk_idx])
+                if length >= k:
+                    if chunk_maximum <= tau:
+                        continue
+                elif chunk_maximum < fill_bound:
+                    continue
+                start = chunk_idx * chunk
+                end = min(start + chunk, num_docs)
+                for document in range(start, end):
+                    value = np.int64(scores[document])
+                    if length < k:
+                        if value >= fill_bound:
+                            heap_push(
+                                values,
+                                result_indices,
+                                value,
+                                document,
+                                length,
+                            )
+                            length += 1
+                            if length == k:
+                                tau = values[0]
+                    elif value > tau:
+                        values[0] = value
+                        result_indices[0] = document
+                        sift_up(values, result_indices, 0, length)
+                        tau = values[0]
+        else:
+            for document in range(num_docs):
+                value = np.int64(scores[document])
+                if length < k:
+                    heap_push(values, result_indices, value, document, length)
+                    length += 1
+                    if length == k:
+                        tau = values[0]
+                elif value > tau:
+                    values[0] = value
+                    result_indices[0] = document
+                    sift_up(values, result_indices, 0, length)
+                    tau = values[0]
+
+        if sorted:
+            order = np.flip(np.argsort(values))
+            for rank in range(k):
+                topk_scores[query_idx, rank] = (
+                    np.float32(values[order[rank]]) * step
+                )
+            reordered_indices = result_indices[order]
+            for rank in range(k):
+                result_indices[rank] = reordered_indices[rank]
+        else:
+            for rank in range(k):
+                topk_scores[query_idx, rank] = np.float32(values[rank]) * step
+
+    return topk_scores, topk_indices
+
+
+@njit(parallel=True, cache=True)
 def _build_adaptive_quantized_data(data, indptr):
     """Build direct 7-bit impacts and per-token maxima."""
     maximum = np.float32(0.0)
@@ -791,7 +935,7 @@ def _retrieve_numba_functional(
                 (
                     retrieved_scores,
                     retrieved_indices,
-                ) = _retrieve_internal_jitted_parallel_quantized(
+                ) = _retrieve_internal_jitted_parallel_quantized_histogram(
                     **fallback_kwargs
                 )
             else:
@@ -815,7 +959,7 @@ def _retrieve_numba_functional(
                 fallback_kwargs["query_pointers"] = fallback_pointers
                 fallback_kwargs.update(fallback_quantized)
                 fallback_scores, fallback_indices = (
-                    _retrieve_internal_jitted_parallel_quantized(
+                    _retrieve_internal_jitted_parallel_quantized_histogram(
                         **fallback_kwargs,
                     )
                 )
@@ -832,10 +976,15 @@ def _retrieve_numba_functional(
                 scores["data_q"], scores["q_step"] = _build_quantized_data(
                     scores["data"]
                 )
+            quantized_retriever = (
+                _retrieve_internal_jitted_parallel_quantized_histogram
+                if quantize == "adaptive"
+                else _retrieve_internal_jitted_parallel_quantized
+            )
             (
                 retrieved_scores,
                 retrieved_indices,
-            ) = _retrieve_internal_jitted_parallel_quantized(
+            ) = quantized_retriever(
                 query_tokens_ids_flat=query_tokens_ids_flat,
                 query_pointers=query_pointers,
                 k=k,
