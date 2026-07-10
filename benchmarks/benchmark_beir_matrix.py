@@ -43,6 +43,7 @@ from bm25s.numba.retrieve_utils import (
 )
 from bm25s_fast_preview.numba.retrieve_utils import (
     _ADAPTIVE_MAX_SHIFT,
+    _ADAPTIVE_MIN_ONE_BYTE_FRACTION,
     _adaptive_query_shifts,
     _retrieve_numba_functional as retrieve_preview,
 )
@@ -233,6 +234,8 @@ def run(args: argparse.Namespace) -> None:
         )
 
     adaptive_dispatch = {
+        "eligible_one_byte_queries": 0,
+        "eligible_one_byte_fraction": 0.0,
         "one_byte_queries": 0,
         "fallback_queries": len(query_tokens),
         "one_byte_fraction": 0.0,
@@ -247,8 +250,16 @@ def run(args: argparse.Namespace) -> None:
             query_pointers,
             model.scores["q_column_max_adaptive"],
         )
-        one_byte_queries = int(np.count_nonzero(query_shifts <= _ADAPTIVE_MAX_SHIFT))
+        eligible = int(np.count_nonzero(query_shifts <= _ADAPTIVE_MAX_SHIFT))
+        eligible_fraction = eligible / len(query_tokens)
+        one_byte_queries = (
+            eligible
+            if eligible_fraction >= _ADAPTIVE_MIN_ONE_BYTE_FRACTION
+            else 0
+        )
         adaptive_dispatch = {
+            "eligible_one_byte_queries": eligible,
+            "eligible_one_byte_fraction": eligible_fraction,
             "one_byte_queries": one_byte_queries,
             "fallback_queries": len(query_tokens) - one_byte_queries,
             "one_byte_fraction": one_byte_queries / len(query_tokens),
