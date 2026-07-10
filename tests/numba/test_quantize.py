@@ -7,7 +7,10 @@ import bm25s_fast_preview as bm25s
 from bm25s_fast_preview.numba.retrieve_utils import (
     _adaptive_query_shifts,
     _build_adaptive_quantized_data,
+    _build_quantized_data,
     _retrieve_internal_jitted_parallel_adaptive_quantized,
+    _retrieve_internal_jitted_parallel_quantized,
+    _retrieve_internal_jitted_parallel_quantized_histogram,
     _retrieve_numba_functional,
 )
 
@@ -134,6 +137,35 @@ class TestNumbaQuantize(unittest.TestCase):
             np.testing.assert_allclose(
                 scores[row], dense[documents[row]] * result_step, rtol=1e-6
             )
+
+    def test_fq_histogram_matches_original_heap(self):
+        data_q, step = _build_quantized_data(self.model.scores["data"])
+        queries = self.queries[:8]
+        pointers = np.cumsum(
+            [0] + [len(query) for query in queries], dtype=np.int32
+        )
+        flat = np.concatenate(queries).astype(np.int32)
+        kwargs = dict(
+            query_tokens_ids_flat=flat,
+            query_pointers=pointers,
+            k=50,
+            sorted=True,
+            int_dtype=np.dtype("int32"),
+            data_q=data_q,
+            step=step,
+            indptr=self.model.scores["indptr"],
+            indices=self.model.scores["indices"],
+            num_docs=self.model.scores["num_docs"],
+        )
+        heap_scores, heap_documents = (
+            _retrieve_internal_jitted_parallel_quantized(**kwargs)
+        )
+        histogram_scores, histogram_documents = (
+            _retrieve_internal_jitted_parallel_quantized_histogram(**kwargs)
+        )
+
+        np.testing.assert_array_equal(histogram_scores, heap_scores)
+        np.testing.assert_array_equal(histogram_documents, heap_documents)
 
     def test_adaptive_large_index_dispatch_and_long_query_fallback(self):
         # A sparse synthetic index with a million logical documents exercises
