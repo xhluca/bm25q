@@ -25,6 +25,11 @@ _ADAPTIVE_SELECTION_CHUNK_SIZE = 256
 _ADAPTIVE_MAX_SHIFT = 0
 _ADAPTIVE_MIN_NUM_DOCS = 1_000_000
 
+# Experimental, module-local cost gate used only by the Kaggle density study.
+# None preserves the PR behavior; a finite value routes queries touching more
+# postings through FQ even when one-byte accumulation is overflow-safe.
+_ADAPTIVE_MAX_QUERY_POSTINGS = None
+
 # Type signatures for which the exhaustive selection kernel has already been
 # compiled (see _retrieve_numba_functional)
 _EXHAUSTIVE_KERNEL_WARMED = set()
@@ -717,10 +722,19 @@ def _retrieve_numba_functional(
                 query_pointers,
                 scores["q_column_max_adaptive"],
             )
-            fast_queries = np.flatnonzero(
-                query_shifts <= _ADAPTIVE_MAX_SHIFT
-            ).astype(int_dtype)
             n_queries = len(query_pointers) - 1
+            fast_mask = query_shifts <= _ADAPTIVE_MAX_SHIFT
+            if _ADAPTIVE_MAX_QUERY_POSTINGS is not None:
+                posting_lengths = np.diff(scores["indptr"])
+                query_postings = np.empty(n_queries, dtype=np.int64)
+                for query_idx in range(n_queries):
+                    start = query_pointers[query_idx]
+                    end = query_pointers[query_idx + 1]
+                    query_postings[query_idx] = posting_lengths[
+                        query_tokens_ids_flat[start:end]
+                    ].sum()
+                fast_mask &= query_postings <= _ADAPTIVE_MAX_QUERY_POSTINGS
+            fast_queries = np.flatnonzero(fast_mask).astype(int_dtype)
             fallback_quantized = None
             if len(fast_queries) < n_queries:
                 # Scaled 7-bit impacts eventually lose more precision than the
@@ -766,9 +780,7 @@ def _retrieve_numba_functional(
                     **fallback_kwargs
                 )
             else:
-                fallback_queries = np.flatnonzero(
-                    query_shifts > _ADAPTIVE_MAX_SHIFT
-                ).astype(int_dtype)
+                fallback_queries = np.flatnonzero(~fast_mask).astype(int_dtype)
                 fast_scores, fast_indices = (
                     _retrieve_internal_jitted_parallel_adaptive_quantized(
                         query_indices=fast_queries,
