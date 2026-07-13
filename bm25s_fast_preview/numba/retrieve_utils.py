@@ -935,11 +935,15 @@ def _retrieve_numba_functional(
             elif len(fast_queries) == 0:
                 fallback_kwargs = adaptive_kwargs.copy()
                 fallback_kwargs.update(fallback_quantized)
-                fallback_retriever = (
-                    _retrieve_internal_jitted_parallel_quantized_histogram
-                    if n_queries >= _FQ_HISTOGRAM_MIN_QUERIES
-                    else _retrieve_internal_jitted_parallel_quantized
-                )
+                # The low-yield guard promises to preserve FQ for the whole
+                # batch. Keep that promise at the selection layer too. The
+                # dynamic histogram wins on the smaller fallback subset of a
+                # genuinely mixed batch, but can regress long-query workloads
+                # when every query falls back (Climate-FEVER on Kaggle was
+                # 0.67x FQ). In the whole-batch case, dispatch the unchanged
+                # FQ heap so scores, documents, and performance behavior all
+                # match quantize=True.
+                fallback_retriever = _retrieve_internal_jitted_parallel_quantized
                 (
                     retrieved_scores,
                     retrieved_indices,
