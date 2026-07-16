@@ -1,7 +1,7 @@
 from importlib.metadata import PackageNotFoundError, version
 
-_DISTRIBUTION_NAME = "bm25s_fast_preview"
-_FALLBACK_VERSION = "0.0.0"
+_DISTRIBUTION_NAME = "bm25q"
+_FALLBACK_VERSION = "0.0.1"
 
 
 def _discover_version() -> str:

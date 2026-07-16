@@ -8,7 +8,7 @@ import re
 
 import numpy as np
 
-from bm25s_fast_preview.tokenization import Tokenizer
+from bm25q.tokenization import Tokenizer
 
 class TestTokenizer(unittest.TestCase):
     @classmethod

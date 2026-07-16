@@ -1,9 +1,9 @@
 
 import asyncio
-from bm25s.mcp import create_mcp_server
+from bm25q.mcp import create_mcp_server
 
 async def test_server():
-    index_dir = "bm25s_indices/nq"
+    index_dir = "bm25q_indices/nq"
     mcp = create_mcp_server(index_dir)
     
     print("Testing get_info tool...")

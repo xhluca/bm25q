@@ -2,7 +2,7 @@
 # Example: Use Numba to speed up the retrieval process
 
 ```bash
-pip install "bm25s[full]" numba
+pip install "bm25q[full]" numba
 ```
 
 To build an index, please refer to the `examples/index_and_upload_to_hf.py` script.
@@ -15,8 +15,8 @@ python examples/retrieve_with_numba.py
 import os
 import Stemmer
 
-import bm25s.hf
-import bm25s
+import bm25q.hf
+import bm25q
 
 def main(dataset='scifact', dataset_dir='./datasets'):
     queries = [
@@ -24,20 +24,20 @@ def main(dataset='scifact', dataset_dir='./datasets'):
         "Is Cardiac injury is common in critical cases of COVID-19?",
     ]
 
-    bm25s.utils.beir.download_dataset(dataset=dataset, save_dir=dataset_dir)
-    corpus: dict = bm25s.utils.beir.load_corpus(dataset=dataset, save_dir=dataset_dir)
+    bm25q.utils.beir.download_dataset(dataset=dataset, save_dir=dataset_dir)
+    corpus: dict = bm25q.utils.beir.load_corpus(dataset=dataset, save_dir=dataset_dir)
     corpus_records = [
         {'id': k, 'title': v["title"], 'text': v["text"]} for k, v in corpus.items()
     ]
     corpus_lst = [r["title"] + " " + r["text"] for r in corpus_records]
 
-    retriever = bm25s.BM25(corpus=corpus_records, backend='numba')
+    retriever = bm25q.BM25(corpus=corpus_records, backend='numba')
     retriever.index(corpus_lst)
     # corpus=corpus_records is optional, only used when you are calling retrieve and want to return the documents
 
     # Tokenize the queries
     stemmer = Stemmer.Stemmer("english")
-    tokenizer = bm25s.tokenization.Tokenizer(stemmer=stemmer)
+    tokenizer = bm25q.tokenization.Tokenizer(stemmer=stemmer)
     queries_tokenized = tokenizer.tokenize(queries)
     # Retrieve the top-k results
     results = retriever.retrieve(queries_tokenized, k=3)

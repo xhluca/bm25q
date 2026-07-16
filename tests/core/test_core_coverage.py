@@ -3,8 +3,8 @@ import shutil
 import tempfile
 import unittest
 import numpy as np
-import bm25s_fast_preview as bm25s
-from bm25s_fast_preview import BM25, Results
+import bm25q as bm25s
+from bm25q import BM25, Results
 import Stemmer
 
 

@@ -1,14 +1,14 @@
 
-import bm25s_fast_preview as bm25s
+import bm25q
 from mcp.server.fastmcp import FastMCP
 
 def create_mcp_server(index_dir: str, port: int = 8000):
     # Initialize FastMCP server
-    mcp = FastMCP("bm25s")
+    mcp = FastMCP("bm25q")
 
     # Load the index
     print(f"Loading index from {index_dir}...")
-    retriever = bm25s.BM25.load(index_dir, load_corpus=True)
+    retriever = bm25q.BM25.load(index_dir, load_corpus=True)
     print("Index loaded successfully.")
 
     @mcp.tool()
@@ -21,7 +21,7 @@ def create_mcp_server(index_dir: str, port: int = 8000):
             k: The number of documents to retrieve.
         """
         # Tokenize the query
-        query_tokens = bm25s.tokenize(query)
+        query_tokens = bm25q.tokenize(query)
         
         # Retrieve documents
         results = retriever.retrieve(query_tokens, k=k)
@@ -38,7 +38,7 @@ def create_mcp_server(index_dir: str, port: int = 8000):
         """
         Get information about the loaded index.
         """
-        return f"BM25S Index Info:\n- Vocab Size: {len(retriever.vocab_dict)}\n- Num Docs: {retriever.scores['num_docs']}\n- Backend: {retriever.backend}"
+        return f"BM25Q Index Info:\n- Vocab Size: {len(retriever.vocab_dict)}\n- Num Docs: {retriever.scores['num_docs']}\n- Backend: {retriever.backend}"
 
     return mcp
 
@@ -48,8 +48,8 @@ def main(index_dir: str, port: int = 8000):
 
 if __name__ == "__main__":
     import argparse
-    parser = argparse.ArgumentParser(description="Run BM25S MCP Server")
-    parser.add_argument("--index-dir", required=True, help="Path to the BM25S index directory")
+    parser = argparse.ArgumentParser(description="Run BM25Q MCP Server")
+    parser.add_argument("--index-dir", required=True, help="Path to the BM25Q index directory")
     parser.add_argument("--port", type=int, default=8000, help="Port to run the server on")
     args = parser.parse_args()
     

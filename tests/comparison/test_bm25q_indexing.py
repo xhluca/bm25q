@@ -11,8 +11,8 @@ from beir.datasets.data_loader import GenericDataLoader
 from beir.util import download_and_unzip
 import Stemmer
 
-import bm25s_fast_preview as bm25s
-from bm25s_fast_preview.utils.beir import BASE_URL
+import bm25q as bm25s
+from bm25q.utils.beir import BASE_URL
 
 def check_scores_all_close(score1, score2, **kwargs):
     for key in score1.keys():

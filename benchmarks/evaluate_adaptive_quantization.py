@@ -19,8 +19,8 @@ import numpy as np
 import Stemmer
 from numba import set_num_threads
 
-import bm25s_fast_preview as bm25s
-from bm25s_fast_preview.numba.retrieve_utils import (
+import bm25q as bm25s
+from bm25q.numba.retrieve_utils import (
     _ADAPTIVE_MAX_SHIFT,
     _adaptive_query_shifts,
 )

@@ -7,8 +7,8 @@ import warnings
 
 import numpy as np
 
-import bm25s_fast_preview as bm25s
-from bm25s_fast_preview.utils.beir import BASE_URL
+import bm25q as bm25s
+from bm25q.utils.beir import BASE_URL
 
 
 # Make sure to import or define the functions/classes you're going to use,
@@ -181,7 +181,7 @@ class BM25TestCase(unittest.TestCase):
         from beir.datasets.data_loader import GenericDataLoader
         from beir.util import download_and_unzip
         import bm25_pt
-        import bm25s_fast_preview.hf
+        import bm25q.hf
 
         from transformers import AutoTokenizer
 

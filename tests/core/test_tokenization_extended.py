@@ -1,6 +1,6 @@
 import unittest
-import bm25s_fast_preview as bm25s
-from bm25s_fast_preview.tokenization import Tokenizer, _infer_stopwords
+import bm25q as bm25s
+from bm25q.tokenization import Tokenizer, _infer_stopwords
 
 
 class TestTokenizationEdgeCases(unittest.TestCase):

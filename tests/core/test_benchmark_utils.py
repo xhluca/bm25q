@@ -5,7 +5,7 @@ import io
 import unittest
 from unittest import mock
 
-import bm25s_fast_preview.utils.benchmark as benchmark
+import bm25q.utils.benchmark as benchmark
 
 
 class TestBenchmarkUtils(unittest.TestCase):

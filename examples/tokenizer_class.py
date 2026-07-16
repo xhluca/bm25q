@@ -10,9 +10,9 @@ import beir.util
 from beir.datasets.data_loader import GenericDataLoader
 import Stemmer
 
-import bm25s
-from bm25s.utils.beir import BASE_URL
-from bm25s.tokenization import Tokenizer, Tokenized
+import bm25q
+from bm25q.utils.beir import BASE_URL
+from bm25q.tokenization import Tokenizer, Tokenized
 
 
 def main(data_dir="datasets", dataset="scifact"):
@@ -76,10 +76,10 @@ def main(data_dir="datasets", dataset="scifact"):
     assert isinstance(query_strs[0][0], str)
 
     # Let's see how it's all used
-    retriever = bm25s.BM25()
+    retriever = bm25q.BM25()
     retriever.index(corpus_tokenized, leave_progress=False)
 
-    # all of the above can be passed to index a bm25s model
+    # all of the above can be passed to index a bm25q model
 
     # e.g. using the ids directly
     results, scores = retriever.retrieve(query_ids, k=3)

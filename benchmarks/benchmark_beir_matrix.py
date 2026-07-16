@@ -37,11 +37,11 @@ import numba
 from numba import get_num_threads, set_num_threads
 
 import bm25s as bm25s_release
-import bm25s_fast_preview as bm25s_preview
+import bm25q as bm25s_preview
 from bm25s.numba.retrieve_utils import (
     _retrieve_numba_functional as retrieve_release,
 )
-from bm25s_fast_preview.numba.retrieve_utils import (
+from bm25q.numba.retrieve_utils import (
     _ADAPTIVE_MAX_SHIFT,
     _ADAPTIVE_MIN_ONE_BYTE_FRACTION,
     _adaptive_query_shifts,
@@ -316,7 +316,7 @@ def run(args: argparse.Namespace) -> None:
         "dataset": args.dataset,
         "versions": {
             "bm25s": bm25s_release.__version__,
-            "bm25s_fast_preview": bm25s_preview.__version__,
+            "bm25q": bm25s_preview.__version__,
         },
         "environment": {
             "python": platform.python_version(),

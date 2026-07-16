@@ -7,7 +7,7 @@ saved with BM25HF.save_to_hub. We will retrieve the top-k results for custom que
 To run this example, you need to install the following dependencies:
 
 ```bash
-pip install bm25s[full]
+pip install bm25q[full]
 ```
 
 To build an index, please refer to the `examples/index_and_upload_to_hf.py` script. You
@@ -26,9 +26,9 @@ python examples/retrieve_from_hf.py
 import os
 import Stemmer
 
-import bm25s.hf
+import bm25q.hf
 
-def main(user, repo_name="bm25s-scifact-index"):
+def main(user, repo_name="bm25q-scifact-index"):
     queries = [
         "Is chemotherapy effective for treating cancer?",
         "Is Cardiac injury is common in critical cases of COVID-19?",
@@ -37,13 +37,13 @@ def main(user, repo_name="bm25s-scifact-index"):
     # Load the BM25 index from Hugging Face Hub
     # mmap=True helps to reduce memory usage by memory-mapping the index
     # load_corpus=True loads the corpus along with the index, so you can access the documents
-    retriever = bm25s.hf.BM25HF.load_from_hub(
+    retriever = bm25q.hf.BM25HF.load_from_hub(
         f"{user}/{repo_name}", load_corpus=True, mmap=True
     )
 
     # Tokenize the queries
     stemmer = Stemmer.Stemmer("english")
-    queries_tokenized = bm25s.tokenize(queries, stemmer=stemmer)
+    queries_tokenized = bm25q.tokenize(queries, stemmer=stemmer)
 
     # Retrieve the top-k results
     results = retriever.retrieve(queries_tokenized, k=3)

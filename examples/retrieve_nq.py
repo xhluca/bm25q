@@ -7,7 +7,7 @@ the top-k results for a set of queries from the Natural Questions dataset, via B
 To run this example, you need to install the following dependencies:
 
 ```bash
-pip install bm25s[core]
+pip install bm25q[core]
 ```
 
 To build an index, please refer to the `examples/index_nq.py` script. You
@@ -26,48 +26,48 @@ python examples/retrieve_nq.py
 
 from pathlib import Path
 import numpy as np
-import bm25s
+import bm25q
 import Stemmer
 from tqdm import tqdm
 
 
-def main(index_dir="bm25s_indices", data_dir="datasets", dataset="nq", split="test", mmap=True):
+def main(index_dir="bm25q_indices", data_dir="datasets", dataset="nq", split="test", mmap=True):
     index_dir = Path(index_dir) / dataset
     
     if mmap:
         print("Using memory-mapped index (mmap) to reduce memory usage.")
 
-    timer = bm25s.utils.benchmark.Timer("[BM25S]")
+    timer = bm25q.utils.benchmark.Timer("[BM25Q]")
 
-    queries = bm25s.utils.beir.load_queries(dataset, save_dir=data_dir)
-    qrels = bm25s.utils.beir.load_qrels(dataset, split=split, save_dir=data_dir)
+    queries = bm25q.utils.beir.load_queries(dataset, save_dir=data_dir)
+    qrels = bm25q.utils.beir.load_qrels(dataset, split=split, save_dir=data_dir)
     queries_lst = [v["text"] for k, v in queries.items() if k in qrels]
     print(f"Loaded {len(queries_lst)} queries.")
 
     stemmer = Stemmer.Stemmer("english")
     
     # Tokenize the queries
-    queries_tokenized = bm25s.tokenize(queries_lst, stemmer=stemmer, return_ids=False)
+    queries_tokenized = bm25q.tokenize(queries_lst, stemmer=stemmer, return_ids=False)
     
     # # Alternatively, you can use the following code to tokenize the queries
     # # using the saved tokenizer from the index directory
-    # tokenizer = bm25s.tokenization.Tokenizer(stemmer=stemmer)
+    # tokenizer = bm25q.tokenization.Tokenizer(stemmer=stemmer)
     # tokenizer.load_stopwords(index_dir)
     # tokenizer.load_vocab(index_dir)
     # queries_tokenized = tokenizer.tokenize(queries_lst, update_vocab=False)
 
-    mem_use = bm25s.utils.benchmark.get_max_memory_usage()
+    mem_use = bm25q.utils.benchmark.get_max_memory_usage()
     print(f"Initial memory usage: {mem_use:.2f} GB")
 
     # Load the BM25 index and retrieve the top-k results
     print(f"Loading the BM25 index for: {dataset}")
     t = timer.start("Loading index")
-    retriever = bm25s.BM25.load(index_dir, mmap=mmap, load_corpus=True)
+    retriever = bm25q.BM25.load(index_dir, mmap=mmap, load_corpus=True)
     retriever.backend = "numba"
     num_docs = retriever.scores['num_docs']
     timer.stop(t, show=True, n_total=num_docs)
 
-    mem_use = bm25s.utils.benchmark.get_max_memory_usage()
+    mem_use = bm25q.utils.benchmark.get_max_memory_usage()
     print(f"Memory usage after loading the index: {mem_use:.2f} GB")
 
     print("Retrieving the top-k results...")
@@ -76,7 +76,7 @@ def main(index_dir="bm25s_indices", data_dir="datasets", dataset="nq", split="te
     timer.stop(t, show=True, n_total=len(queries_lst))
 
     # get memory usage
-    mem_use = bm25s.utils.benchmark.get_max_memory_usage()
+    mem_use = bm25q.utils.benchmark.get_max_memory_usage()
     print(f"Final (peak) memory usage: {mem_use:.2f} GB")
 
     print("-" * 50)

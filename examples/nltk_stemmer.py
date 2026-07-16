@@ -1,4 +1,4 @@
-# This class provides a way to use NLTK stemming functions with bm25s library
+# This class provides a way to use NLTK stemming functions with bm25q library
 
 from nltk.stem.porter import PorterStemmer
 from nltk.stem.snowball import SnowballStemmer
@@ -31,7 +31,7 @@ class  NLTKMultiStemmer:
     def stem(self, tokens)->list:
         """
         Applies the current stemmer to a list of tokens and returns the stemmed tokens. 
-        This is done because bm25s passes a list of strings to the stemmer, 
+        This is done because bm25q passes a list of strings to the stemmer,
         and the nltk function expects a single string per call. 
 
         Args:
@@ -66,7 +66,7 @@ class  NLTKMultiStemmer:
 nltk_stemmer = NLTKMultiStemmer()
 
 # Tokenize and stem the corpus using the Snowball stemmer
-corpus_tokens = bm25s.tokenize(corpus, stopwords=None, stemmer=nltk_stemmer.stem)
+corpus_tokens = bm25q.tokenize(corpus, stopwords=None, stemmer=nltk_stemmer.stem)
 
 # Change the stemmer to Porter
 nltk_stemmer.set_stemmer('porter')

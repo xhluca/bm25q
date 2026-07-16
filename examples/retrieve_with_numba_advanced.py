@@ -2,7 +2,7 @@
 # Example: Use Numba to speed up the retrieval process
 
 ```bash
-pip install "bm25s[full]" numba
+pip install "bm25q[full]" numba
 ```
 
 To build an index, please refer to the `examples/index_and_upload_to_hf.py` script.
@@ -15,21 +15,21 @@ python examples/retrieve_with_numba.py
 import os
 import Stemmer
 
-import bm25s.hf
+import bm25q.hf
 
-def main(repo_name="xhluca/bm25s-fiqa-index"):
+def main(repo_name="xhluca/bm25q-fiqa-index"):
     queries = [
         "Is chemotherapy effective for treating cancer?",
         "Is Cardiac injury is common in critical cases of COVID-19?",
     ]
 
-    retriever = bm25s.hf.BM25HF.load_from_hub(
+    retriever = bm25q.hf.BM25HF.load_from_hub(
         repo_name, load_corpus=False, mmap=False
     )
 
     # Tokenize the queries
     stemmer = Stemmer.Stemmer("english")
-    queries_tokenized = bm25s.tokenize(queries, stemmer=stemmer)
+    queries_tokenized = bm25q.tokenize(queries, stemmer=stemmer)
 
     # Retrieve the top-k results
     retriever.activate_numba_scorer()

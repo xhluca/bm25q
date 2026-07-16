@@ -5,7 +5,7 @@ from pathlib import Path
 
 from setuptools import setup, find_packages
 
-package_name = "bm25s_fast_preview"
+package_name = "bm25q"
 base_dir = Path(__file__).resolve().parent
 
 
@@ -19,7 +19,7 @@ def _normalize_version(value):
 
 
 def _version_from_environment():
-    for key in ("BM25S_VERSION", "RELEASE_TAG"):
+    for key in ("BM25Q_VERSION", "RELEASE_TAG"):
         value = os.environ.get(key)
         if value:
             return _normalize_version(value)
@@ -96,7 +96,7 @@ def _get_build_version(package_dir):
         _version_from_environment()
         or _version_from_pkg_info(package_dir)
         or _version_from_git(package_dir)
-        or "0.0.0"
+        or "0.0.1"
     )
 
 
@@ -129,16 +129,16 @@ setup(
     name=package_name,
     version=package_version,
     author="Claude Fable 5 and GPT-5.6 Sol",
-    author_email="bm25s@googlegroups.com",
-    url="https://github.com/xhluca/bm25s-fast-preview",
-    description=f"An ultra-fast implementation of BM25 based on sparse matrices.",
+    author_email="noreply@bm25q.github.io",
+    url="https://github.com/xhluca/bm25s-quantized",
+    description="Faster, API-compatible BM25 with quality-bounded quantized retrieval.",
     long_description=long_description,
     packages=find_packages(include=[f"{package_name}*"]),
     package_data={},
     install_requires=['numpy'],
     entry_points={
         "console_scripts": [
-            "bm25-fast=bm25s_fast_preview.cli:main",
+            "bm25q=bm25q.cli:main",
         ],
     },
     extras_require=extras_require,
@@ -148,6 +148,13 @@ setup(
         "Operating System :: OS Independent",
     ],
     python_requires=">=3.8",
+    license="MIT",
+    keywords="bm25 search retrieval sparse quantization information-retrieval",
+    project_urls={
+        "Homepage": "https://bm25q.github.io",
+        "Source": "https://github.com/xhluca/bm25s-quantized",
+        "Issues": "https://github.com/xhluca/bm25s-quantized/issues",
+    },
     # Cast long description to markdown
     long_description_content_type="text/markdown",
 )

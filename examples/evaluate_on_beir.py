@@ -1,10 +1,10 @@
 """
-Sometimes you might be interested in benchmarking BM25 on BEIR. bm25s makes this straightforward in Python.
+Sometimes you might be interested in benchmarking BM25 on BEIR. bm25q makes this straightforward in Python.
 
 To install:
 
 ```
-pip install bm25s[core] beir
+pip install bm25q[core] beir
 ```
 
 Now, run this script, you can modify the `run_benchmark()` part to use the datase you want to test on.
@@ -21,16 +21,16 @@ import numpy as np
 from tqdm.auto import tqdm
 import Stemmer
 
-import bm25s
-from bm25s.utils.benchmark import get_max_memory_usage, Timer
-from bm25s.utils.beir import (
+import bm25q
+from bm25q.utils.benchmark import get_max_memory_usage, Timer
+from bm25q.utils.beir import (
     BASE_URL,
     clean_results_keys,
 )
 
 def postprocess_results_for_eval(results, scores, query_ids):
     """
-    Given the queried results and scores output by BM25S, postprocess them
+    Given the queried results and scores output by BM25Q, postprocess them
     to be compatible with BEIR evaluation functions.
     query_ids is a list of query ids in the same order as the results.
     """
@@ -68,17 +68,17 @@ def run_benchmark(dataset, save_dir="datasets"):
 
     stemmer = Stemmer.Stemmer("english")
     
-    corpus_tokens = bm25s.tokenize(
+    corpus_tokens = bm25q.tokenize(
         corpus_lst, stemmer=stemmer, leave=False
     )
 
     del corpus_lst
 
-    query_tokens = bm25s.tokenize(
+    query_tokens = bm25q.tokenize(
         queries_lst, stemmer=stemmer, leave=False
     )
 
-    model = bm25s.BM25(method="lucene", k1=1.2, b=0.75)
+    model = bm25q.BM25(method="lucene", k1=1.2, b=0.75)
     model.index(corpus_tokens, leave_progress=False)
     
     ############## BENCHMARKING BEIR HERE ##############

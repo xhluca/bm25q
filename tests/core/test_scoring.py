@@ -1,6 +1,6 @@
 import unittest
 import numpy as np
-from bm25s_fast_preview.scoring import (
+from bm25q.scoring import (
     _select_tfc_scorer,
     _select_idf_scorer,
     _compute_relevance_from_scores_legacy,

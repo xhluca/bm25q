@@ -2,12 +2,12 @@
 Use dictionary corpus entries when retrieval should return metadata instead of
 plain text.
 
-bm25s indexes by list position: the tokenized text at position i corresponds to
+bm25q indexes by list position: the tokenized text at position i corresponds to
 the corpus entry at position i. Dictionary keys are user-defined. If you save the
 corpus with the index, entries must be strings, dictionaries, lists, or tuples
 that can be serialized to JSON.
 """
-import bm25s
+import bm25q
 
 # Create your corpus here
 
@@ -21,16 +21,16 @@ corpus_text = [doc["text"] for doc in corpus_json]
 
 
 # Tokenize the corpus and only keep the ids (faster and saves memory)
-corpus_tokens = bm25s.tokenize(corpus_text, stopwords="en")
+corpus_tokens = bm25q.tokenize(corpus_text, stopwords="en")
 
 # Create the BM25 retriever and attach your corpus_json to it
-retriever = bm25s.BM25(corpus=corpus_json)
+retriever = bm25q.BM25(corpus=corpus_json)
 # Now, index the corpus_tokens (the corpus_json is not used yet)
 retriever.index(corpus_tokens)
 
 # Query the corpus
 query = "does the fish purr like a cat?"
-query_tokens = bm25s.tokenize(query)
+query_tokens = bm25q.tokenize(query)
 
 # Get top-k results as a tuple of (doc, scores). Note that results
 # will correspond to the corpus item at the corresponding index
@@ -47,6 +47,6 @@ for i in range(results.shape[1]):
 retriever.save("animal_index_bm25")
 
 # ...and load them when you need them
-import bm25s
-reloaded_retriever = bm25s.BM25.load("animal_index_bm25", load_corpus=True)
+import bm25q
+reloaded_retriever = bm25q.BM25.load("animal_index_bm25", load_corpus=True)
 # set load_corpus=False if you don't need the corpus

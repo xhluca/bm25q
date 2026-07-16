@@ -10,7 +10,7 @@ try:
 except ImportError:
     pass
 
-from bm25s_fast_preview.numba.selection import topk
+from bm25q.numba.selection import topk
 
 
 class TestTopKSingleQuery(unittest.TestCase):

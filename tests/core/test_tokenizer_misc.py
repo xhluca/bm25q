@@ -7,8 +7,8 @@ import unittest
 import numpy as np
 import Stemmer
 
-import bm25s_fast_preview as bm25s
-from bm25s_fast_preview.tokenization import Tokenizer
+import bm25q as bm25s
+from bm25q.tokenization import Tokenizer
 
 
 class TestBM25SNewIds(unittest.TestCase):

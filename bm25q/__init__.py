@@ -61,7 +61,7 @@ from .scoring import (
     _build_csc_index_jit_ready,
 )
 
-logger = logging.getLogger("bm25s")
+logger = logging.getLogger("bm25q")
 logger.setLevel(logging.DEBUG)
 
 # Numba dispatchers are cached at the module level so that repeated calls to
@@ -173,7 +173,7 @@ class BM25:
         quantize=False,
     ):
         """
-        BM25S initialization.
+        BM25Q initialization.
 
         Parameters
         ----------
@@ -576,7 +576,7 @@ class BM25:
             corpus_tokens,
             show_progress=show_progress,
             leave_progress=leave_progress,
-            desc="BM25S Create Vocab",
+            desc="BM25Q Create Vocab",
         )
         vocab_dict = {token: i for i, token in enumerate(unique_tokens)}
         unique_token_ids = [vocab_dict[token] for token in unique_tokens]
@@ -585,7 +585,7 @@ class BM25:
             [vocab_dict[token] for token in tokens]
             for tokens in tqdm(
                 corpus_tokens,
-                desc="BM25S Convert tokens to indices",
+                desc="BM25Q Convert tokens to indices",
                 leave=leave_progress,
                 disable=not show_progress,
             )
@@ -822,7 +822,7 @@ class BM25:
 
         Parameters
         ----------
-        query_tokens : List[List[str]] or bm25s.tokenization.Tokenized
+        query_tokens : List[List[str]] or bm25q.tokenization.Tokenized
             List of list of tokens for each query. If a Tokenized object is provided,
             it will be converted to a list of list of tokens.
 
@@ -876,7 +876,7 @@ class BM25:
             Only used by the numba backend. Documents with exactly equal scores can be
             selected and ordered arbitrarily within the top-k. If False (default), the
             retrieval uses a faster selection whose choice among tied documents may
-            differ from earlier versions of bm25s. If True, ties are selected and
+            differ from earlier versions of bm25q. If True, ties are selected and
             ordered exactly as the original exhaustive scan would, at the cost of
             retrieval speed on corpora with many tied scores.
 
@@ -1049,7 +1049,7 @@ class BM25:
 
         tqdm_kwargs = {
             "total": len(query_tokens),
-            "desc": "BM25S Retrieve",
+            "desc": "BM25Q Retrieve",
             "leave": leave_progress,
             "disable": not show_progress,
         }
@@ -1114,13 +1114,13 @@ class BM25:
         show_progress=True
     ):
         """
-        Save the BM25S index to the `save_dir` directory. This will save the scores array,
+        Save the BM25Q index to the `save_dir` directory. This will save the scores array,
         the indices array, the indptr array, the vocab dictionary, and the parameters.
 
         Parameters
         ----------
         save_dir : str
-            The directory where the BM25S index will be saved.
+            The directory where the BM25Q index will be saved.
 
         corpus : Iterable[Any]
             Corpus entries to save to the `corpus` file. String entries are saved as
@@ -1302,14 +1302,14 @@ class BM25:
         **kwargs,
     ):
         """
-        Load a BM25S index that was saved using the `save` method.
-        This returns a BM25S object with the saved parameters and scores,
+        Load a BM25Q index that was saved using the `save` method.
+        This returns a BM25Q object with the saved parameters and scores,
         which can be directly used for retrieval.
 
         Parameters
         ----------
         save_dir : str
-            The directory where the BM25S index was saved.
+            The directory where the BM25Q index was saved.
 
         data_name : str
             The name of the file that contains the data array.

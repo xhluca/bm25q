@@ -1,5 +1,5 @@
 import unittest
-from bm25s_fast_preview.utils import json_functions
+from bm25q.utils import json_functions
 
 
 class TestJsonFunctions(unittest.TestCase):

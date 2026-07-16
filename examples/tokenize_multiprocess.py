@@ -19,12 +19,12 @@ import multiprocessing as mp
 
 import beir.util
 from beir.datasets.data_loader import GenericDataLoader
-import bm25s
-from bm25s.utils.benchmark import Timer
-from bm25s.utils.beir import BASE_URL
+import bm25q
+from bm25q.utils.benchmark import Timer
+from bm25q.utils.beir import BASE_URL
 
 def tokenize_fn(texts):
-    return bm25s.tokenize(texts=texts, return_ids=False, show_progress=False)
+    return bm25q.tokenize(texts=texts, return_ids=False, show_progress=False)
 
 def chunk(lst, n):
     return [lst[i : i + n] for i in range(0, len(lst), n)]
@@ -53,7 +53,7 @@ if __name__ == "__main__":
 
     # let's try single process
     t = timer.start("single-threaded")
-    tokens = bm25s.tokenize(texts=corpus_lst, return_ids=False)
+    tokens = bm25q.tokenize(texts=corpus_lst, return_ids=False)
     timer.stop(t, show=True, n_total=len(corpus_lst))
 
     # we will use the tokenizer class here

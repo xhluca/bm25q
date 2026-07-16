@@ -1,6 +1,6 @@
-# BM25S tests
+# BM25Q tests
 
-Welcome to the test suite for BM25S! This test suite is designed to test the BM25S implementation in the `bm25s` package.
+Welcome to the test suite for BM25Q! This test suite is designed to test the BM25Q implementation in the `bm25q` package.
 
 ## Core tests
 
@@ -68,7 +68,7 @@ import Stemmer  # optional: for stemming
 import unittest.mock
 import json
 
-import bm25s
+import bm25q
 
 class TestYourName(unittest.TestCase):
     def test_your_name(self):
@@ -76,4 +76,4 @@ class TestYourName(unittest.TestCase):
         pass
 ```
 
-Modify the `test_your_name` function to test your code. You can use the `bm25s` package to test your code. You can also use the `unittest.mock` package to mock objects.
+Modify the `test_your_name` function to test your code. You can use the `bm25q` package to test your code. You can also use the `unittest.mock` package to mock objects.

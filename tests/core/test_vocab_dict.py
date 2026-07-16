@@ -8,7 +8,7 @@ import Stemmer  # optional: for stemming
 import unittest.mock
 import json
 
-import bm25s_fast_preview as bm25s
+import bm25q as bm25s
 
 class TestVocabDict(unittest.TestCase):
     def test_vocab_dict(self):
