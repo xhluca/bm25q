@@ -8,7 +8,7 @@
 [![Python](https://img.shields.io/pypi/pyversions/bm25q)](https://pypi.org/project/bm25q/)
 [![License](https://img.shields.io/github/license/xhluca/bm25s-quantized)](LICENSE)
 
-[Website](https://bm25q.github.io) · [PyPI](https://pypi.org/project/bm25q/) · [Source](https://github.com/xhluca/bm25s-quantized)
+[Website](https://bm25q.github.io) · [Technical report](https://bm25q.github.io/assets/bm25q-technical-report.pdf) · [PyPI](https://pypi.org/project/bm25q/) · [Source](https://github.com/xhluca/bm25s-quantized)
 
 </div>
 
@@ -117,6 +117,10 @@ The command-line entry point is `bm25q`:
 bm25q index documents.jsonl -c text -o index
 bm25q search -i index "search terms"
 ```
+
+## Development attribution
+
+bm25q was fully developed collaboratively by Claude Fable 5 and GPT-5.6 Sol.
 
 ## License
 
