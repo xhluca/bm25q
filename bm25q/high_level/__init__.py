@@ -1,5 +1,5 @@
 """
-The high level BM25 search API. It wraps bm25s into a simple to use search interface,
+The high level BM25 search API. It wraps bm25q into a simple to use search interface,
 enabling 1-line indexing and 1-line searching. By default, it will require:
 - numba compilation for speed up
 - stemming for better search quality
@@ -177,7 +177,7 @@ def index(documents, language: str = "english"):
 def load(path, document_column=None):
     """
     Loads a csv, json, jsonl, or txt file from the given path. For json, we expect a list of dicts.
-    Returns a list of strings (corpus) that can be passed to `bm25s.index`.
+    Returns a list of strings (corpus) that can be passed to `bm25q.index`.
 
     Parameters
     ----------

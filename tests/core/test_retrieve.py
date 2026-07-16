@@ -5,7 +5,7 @@ import unittest
 import tempfile
 
 import numpy as np
-import bm25s_fast_preview as bm25s
+import bm25q as bm25s
 import Stemmer  # optional: for stemming
 
 class TestBM25SLoadingSaving(unittest.TestCase):

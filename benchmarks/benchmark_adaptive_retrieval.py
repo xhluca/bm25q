@@ -18,7 +18,7 @@ from numba import set_num_threads
 from bm25s.numba.retrieve_utils import (
     _retrieve_internal_jitted_parallel as _release_retrieve,
 )
-from bm25s_fast_preview.numba.retrieve_utils import _retrieve_numba_functional
+from bm25q.numba.retrieve_utils import _retrieve_numba_functional
 
 
 def main():

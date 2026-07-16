@@ -28,7 +28,7 @@ def clean_results_keys(beir_results):
 
 def postprocess_results_for_eval(results, scores, query_ids):
     """
-    Given the queried results and scores output by BM25S, postprocess them
+    Given the queried results and scores output by BM25Q, postprocess them
     to be compatible with BEIR evaluation functions.
     query_ids is a list of query ids in the same order as the results.
     """

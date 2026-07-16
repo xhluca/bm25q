@@ -3,7 +3,7 @@ import tempfile
 import shutil
 import unittest
 import numpy as np
-from bm25s_fast_preview.utils.corpus import (
+from bm25q.utils.corpus import (
     JsonlCorpus,
     find_newline_positions,
     save_mmindex,
@@ -11,7 +11,7 @@ from bm25s_fast_preview.utils.corpus import (
     get_line,
     change_extension,
 )
-from bm25s_fast_preview.utils import json_functions
+from bm25q.utils import json_functions
 
 
 class TestCorpusUtilities(unittest.TestCase):

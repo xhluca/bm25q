@@ -7,8 +7,8 @@ import unittest.mock
 import Stemmer  # optional: for stemming
 import json
 
-import bm25s_fast_preview as bm25s
-from bm25s_fast_preview.utils import json_functions
+import bm25q as bm25s
+from bm25q.utils import json_functions
 
 class TestUtilsCorpus(unittest.TestCase):
     def setUp(self):
@@ -30,7 +30,7 @@ class TestUtilsCorpus(unittest.TestCase):
 
     # hide orjson from importable
     def test_load_and_save_mmindex(self):
-        import bm25s_fast_preview as bm25s
+        import bm25q as bm25s
 
         try:
             import orjson
@@ -47,8 +47,8 @@ class TestUtilsCorpus(unittest.TestCase):
         for i in range(500):
             self.assertEqual(bm25s.utils.corpus.get_line(file, i, mmindex), self.strings[i])
     
-    @unittest.mock.patch("bm25s_fast_preview.utils.json_functions.dumps", json_functions.dumps_with_builtin)
-    @unittest.mock.patch("bm25s_fast_preview.utils.json_functions.loads", json.loads)
+    @unittest.mock.patch("bm25q.utils.json_functions.dumps", json_functions.dumps_with_builtin)
+    @unittest.mock.patch("bm25q.utils.json_functions.loads", json.loads)
     def test_load_and_save_mmindex_no_orjson(self):
         self.assertEqual(json_functions.dumps_with_builtin, json_functions.dumps)
         self.assertEqual(json_functions.loads, json.loads)

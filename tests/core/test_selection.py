@@ -1,6 +1,6 @@
 import unittest
 import numpy as np
-from bm25s_fast_preview.selection import topk
+from bm25q.selection import topk
 
 
 class TestSelectionFunctions(unittest.TestCase):

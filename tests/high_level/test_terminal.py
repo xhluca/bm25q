@@ -8,7 +8,7 @@ import sys
 from io import StringIO
 from argparse import Namespace
 
-from bm25s_fast_preview.terminal import (
+from bm25q.terminal import (
     index_command, search_command, create_parser, main,
     get_user_indices_dir, list_user_indices
 )
@@ -553,7 +553,7 @@ class TestTerminalCLIUserDirectory(unittest.TestCase):
 
     def test_get_user_indices_dir(self):
         """Test that user indices directory path is correct."""
-        expected = os.path.join(self.tmpdirname, ".bm25s", "indices")
+        expected = os.path.join(self.tmpdirname, ".bm25q", "indices")
         self.assertEqual(str(get_user_indices_dir()), expected)
 
     def test_list_user_indices_empty(self):
@@ -573,7 +573,7 @@ class TestTerminalCLIUserDirectory(unittest.TestCase):
             sys.stdout = old_stdout
         
         # Check that index was created in user directory
-        user_index = os.path.join(self.tmpdirname, ".bm25s", "indices", "my_test_index")
+        user_index = os.path.join(self.tmpdirname, ".bm25q", "indices", "my_test_index")
         self.assertTrue(os.path.exists(user_index))
         self.assertTrue(os.path.exists(os.path.join(user_index, "params.index.json")))
         
@@ -638,10 +638,9 @@ class TestTerminalCLIUserDirectory(unittest.TestCase):
             sys.stdout = old_stdout
         
         # Default name should be corpus_index
-        user_index = os.path.join(self.tmpdirname, ".bm25s", "indices", "corpus_index")
+        user_index = os.path.join(self.tmpdirname, ".bm25q", "indices", "corpus_index")
         self.assertTrue(os.path.exists(user_index))
 
 
 if __name__ == "__main__":
     unittest.main()
-

@@ -1,6 +1,6 @@
 import os
 import unittest
-import bm25s_fast_preview as bm25s
+import bm25q as bm25s
 
 
 class TestBM25SUtilityFunctions(unittest.TestCase):

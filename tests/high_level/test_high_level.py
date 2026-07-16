@@ -4,7 +4,7 @@ import shutil
 import os
 import json
 import csv
-import bm25s_fast_preview.high_level as bm25_hl
+import bm25q.high_level as bm25_hl
 
 class TestHighLevel(unittest.TestCase):
     def setUp(self):

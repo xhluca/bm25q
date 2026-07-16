@@ -3,8 +3,8 @@ from unittest import mock
 
 import numpy as np
 
-import bm25s_fast_preview as bm25s
-from bm25s_fast_preview.numba.retrieve_utils import (
+import bm25q as bm25s
+from bm25q.numba.retrieve_utils import (
     _adaptive_query_shifts,
     _build_adaptive_quantized_data,
     _build_quantized_data,
@@ -232,11 +232,11 @@ class TestNumbaQuantize(unittest.TestCase):
         # for that small subset costs more than it saves, so adaptive retrieval
         # deliberately preserves the FQ result for the complete batch.
         with mock.patch(
-            "bm25s_fast_preview.numba.retrieve_utils."
+            "bm25q.numba.retrieve_utils."
             "_retrieve_internal_jitted_parallel_adaptive_quantized",
             side_effect=AssertionError("one-byte kernel should not run"),
         ), mock.patch(
-            "bm25s_fast_preview.numba.retrieve_utils."
+            "bm25q.numba.retrieve_utils."
             "_retrieve_internal_jitted_parallel_quantized",
             return_value=(fallback_scores, fallback_documents),
         ) as fallback:
@@ -265,11 +265,11 @@ class TestNumbaQuantize(unittest.TestCase):
         expected_scores = np.zeros((len(queries), 3), dtype=np.float32)
         expected_documents = np.zeros((len(queries), 3), dtype=np.int64)
         with mock.patch(
-            "bm25s_fast_preview.numba.retrieve_utils."
+            "bm25q.numba.retrieve_utils."
             "_retrieve_internal_jitted_parallel_quantized_histogram",
             side_effect=AssertionError("histogram fallback should not run"),
         ), mock.patch(
-            "bm25s_fast_preview.numba.retrieve_utils."
+            "bm25q.numba.retrieve_utils."
             "_retrieve_internal_jitted_parallel_quantized",
             return_value=(expected_scores, expected_documents),
         ) as fallback:
@@ -305,11 +305,11 @@ class TestNumbaQuantize(unittest.TestCase):
         fallback_scores = np.zeros((256, 3), dtype=np.float32)
         fallback_documents = np.zeros((256, 3), dtype=np.int64)
         with mock.patch(
-            "bm25s_fast_preview.numba.retrieve_utils."
+            "bm25q.numba.retrieve_utils."
             "_retrieve_internal_jitted_parallel_adaptive_quantized",
             return_value=(fast_scores, fast_documents),
         ) as fast, mock.patch(
-            "bm25s_fast_preview.numba.retrieve_utils."
+            "bm25q.numba.retrieve_utils."
             "_retrieve_internal_jitted_parallel_quantized_histogram",
             return_value=(fallback_scores, fallback_documents),
         ) as histogram:
@@ -348,11 +348,11 @@ class TestNumbaQuantize(unittest.TestCase):
             "num_docs": 1_000_000,
         }
         with mock.patch(
-            "bm25s_fast_preview.numba.retrieve_utils."
+            "bm25q.numba.retrieve_utils."
             "_ADAPTIVE_UINT8_SUPPORTED",
             False,
         ), mock.patch(
-            "bm25s_fast_preview.numba.retrieve_utils."
+            "bm25q.numba.retrieve_utils."
             "_ADAPTIVE_VERSION_WARNING_EMITTED",
             False,
         ):

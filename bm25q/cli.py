@@ -3,7 +3,7 @@ import argparse
 import sys
 
 def main():
-    parser = argparse.ArgumentParser(description="BM25S CLI")
+    parser = argparse.ArgumentParser(description="BM25Q CLI")
     subparsers = parser.add_subparsers(dest="command", help="Available commands")
 
     # MCP Subcommand
@@ -13,7 +13,7 @@ def main():
     # MCP Launch
     launch_parser = mcp_subparsers.add_parser("launch", help="Launch the MCP server")
     launch_parser.add_argument("-p", "--port", type=int, default=8000, help="Port to run the server on")
-    launch_parser.add_argument("-d", "--index-dir", required=True, help="Path to the BM25S index directory")
+    launch_parser.add_argument("-d", "--index-dir", required=True, help="Path to the BM25Q index directory")
 
     # Index Subcommand
     index_parser = subparsers.add_parser(
@@ -41,7 +41,7 @@ def main():
         "-u", "--user",
         action="store_true",
         default=False,
-        help="Save index to user directory (~/.bm25s/indices/)",
+        help="Save index to user directory (~/.bm25q/indices/)",
     )
 
     # Search Subcommand
@@ -76,7 +76,7 @@ def main():
         "-u", "--user",
         action="store_true",
         default=False,
-        help="Use index from user directory (~/.bm25s/indices/). Shows picker if -i not specified.",
+        help="Use index from user directory (~/.bm25q/indices/). Shows picker if -i not specified.",
     )
 
     args = parser.parse_args()

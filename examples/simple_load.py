@@ -1,4 +1,4 @@
-import bm25s.high_level as bm25
+import bm25q.high_level as bm25
 import os
 
 def main():

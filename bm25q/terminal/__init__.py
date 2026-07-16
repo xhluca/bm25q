@@ -1,15 +1,15 @@
 """
-Terminal-based CLI for BM25S.
+Terminal-based CLI for BM25Q.
 
 This module provides a simple command-line interface for:
 - Indexing documents from CSV, TXT, JSON, or JSONL files
 - Searching an index with a query
 
 Example usage:
-    bm25 index documents.csv -o my_index
-    bm25 index documents.csv -u -o my_index  # saves to ~/.bm25s/indices/my_index
-    bm25 search -i my_index "what is machine learning?"
-    bm25 search -u "what is machine learning?"  # interactive index picker
+    bm25q index documents.csv -o my_index
+    bm25q index documents.csv -u -o my_index  # saves to ~/.bm25q/indices/my_index
+    bm25q search -i my_index "what is machine learning?"
+    bm25q search -u "what is machine learning?"  # interactive index picker
 """
 
 import argparse
@@ -20,8 +20,8 @@ from pathlib import Path
 
 
 def get_user_indices_dir():
-    """Get the user's BM25S indices directory (~/.bm25s/indices/)."""
-    return Path.home() / ".bm25s" / "indices"
+    """Get the user's BM25Q indices directory (~/.bm25q/indices/)."""
+    return Path.home() / ".bm25q" / "indices"
 
 
 def list_user_indices():
@@ -43,13 +43,13 @@ def list_user_indices():
 def select_index_interactive():
     """
     Show an interactive picker for selecting an index from the user directory.
-    Requires 'rich' package (install with: pip install bm25s[cli])
+    Requires 'rich' package (install with: pip install bm25q[cli])
     """
     indices = list_user_indices()
     
     if not indices:
-        print("No indices found in ~/.bm25s/indices/", file=sys.stderr)
-        print("Create one with: bm25 index <file> -u", file=sys.stderr)
+        print("No indices found in ~/.bm25q/indices/", file=sys.stderr)
+        print("Create one with: bm25q index <file> -u", file=sys.stderr)
         sys.exit(1)
     
     try:
@@ -184,7 +184,7 @@ def index_command(args):
     
     if use_user_dir:
         print(f"\nTo search this index, use:")
-        print(f"  bm25 search -u -i {output_dir.name} \"your query\"")
+        print(f"  bm25q search -u -i {output_dir.name} \"your query\"")
 
 
 def search_command(args):
@@ -296,8 +296,8 @@ def search_command(args):
 def create_parser():
     """Create the argument parser for the terminal CLI."""
     parser = argparse.ArgumentParser(
-        prog="bm25",
-        description="BM25S Terminal CLI - Index and search documents",
+        prog="bm25q",
+        description="BM25Q Terminal CLI - Index and search documents",
     )
     
     subparsers = parser.add_subparsers(dest="command", help="Available commands")
@@ -328,7 +328,7 @@ def create_parser():
         "-u", "--user",
         action="store_true",
         default=False,
-        help="Save index to user directory (~/.bm25s/indices/)",
+        help="Save index to user directory (~/.bm25q/indices/)",
     )
     
     # Search subcommand
@@ -363,7 +363,7 @@ def create_parser():
         "-u", "--user",
         action="store_true",
         default=False,
-        help="Use index from user directory (~/.bm25s/indices/). Shows picker if -i not specified.",
+        help="Use index from user directory (~/.bm25q/indices/). Shows picker if -i not specified.",
     )
     
     return parser

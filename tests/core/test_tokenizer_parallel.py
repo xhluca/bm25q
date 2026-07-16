@@ -1,7 +1,7 @@
 import multiprocessing as mp
 import unittest
 
-import bm25s_fast_preview.tokenization as tok
+import bm25q.tokenization as tok
 
 try:
     import Stemmer

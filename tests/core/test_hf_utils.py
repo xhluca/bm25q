@@ -2,7 +2,7 @@ import os
 import tempfile
 import shutil
 import unittest
-from bm25s_fast_preview.hf import is_dir_empty, can_save_locally
+from bm25q.hf import is_dir_empty, can_save_locally
 
 
 class TestHFUtilities(unittest.TestCase):

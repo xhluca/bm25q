@@ -7,14 +7,14 @@ import Stemmer
 import beir.util
 from beir.datasets.data_loader import GenericDataLoader
 
-import bm25s_fast_preview as bm25s
-from bm25s_fast_preview.utils.beir import BASE_URL
+import bm25q as bm25s
+from bm25q.utils.beir import BASE_URL
 
 
 class TestBM25PTQuick(unittest.TestCase):
     def test_bm25_sparse_vs_rank_bm25_on_nfcorpus(self):
         data_dir="datasets"
-        index_dir = "bm25s_indices"
+        index_dir = "bm25q_indices"
         dataset="scifact"
         split = "test"
 

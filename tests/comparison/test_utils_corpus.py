@@ -5,8 +5,8 @@ import unittest
 from tqdm import tqdm
 import beir.util
 
-from bm25s_fast_preview.utils.corpus import JsonlCorpus
-from bm25s_fast_preview.utils.beir import BASE_URL
+from bm25q.utils.corpus import JsonlCorpus
+from bm25q.utils.beir import BASE_URL
 
 class TestTopKSingleQuery(unittest.TestCase):
     def test_utils_corpus(self):

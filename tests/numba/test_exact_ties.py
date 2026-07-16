@@ -2,7 +2,7 @@ import unittest
 
 import numpy as np
 
-import bm25s_fast_preview as bm25s
+import bm25q as bm25s
 
 
 class TestNumbaExactTies(unittest.TestCase):
@@ -22,7 +22,7 @@ class TestNumbaExactTies(unittest.TestCase):
         cls.num_docs = cls.model.scores["num_docs"]
 
     def _exhaustive_reference(self, k, weight_mask=None):
-        from bm25s_fast_preview.numba.retrieve_utils import (
+        from bm25q.numba.retrieve_utils import (
             _retrieve_internal_jitted_parallel_nonoccurrence,
         )
 

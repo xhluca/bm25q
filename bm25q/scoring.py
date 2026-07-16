@@ -43,7 +43,7 @@ def _calculate_doc_freqs(
         corpus_tokens,
         leave=leave_progress,
         disable=not show_progress,
-        desc="BM25S Count Tokens",
+        desc="BM25Q Count Tokens",
     ):
 
         # get intersection of unique tokens and the tokens in the document
@@ -289,7 +289,7 @@ def _build_scores_and_indices_for_matrix(
     for doc_idx, token_ids in enumerate(
         tqdm(
             corpus_token_ids,
-            desc="BM25S Compute Scores",
+            desc="BM25Q Compute Scores",
             disable=not show_progress,
             leave=leave_progress,
         )

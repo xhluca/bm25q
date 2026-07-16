@@ -7,8 +7,8 @@ import Stemmer  # optional: for stemming
 import unittest.mock
 import json
 
-import bm25s_fast_preview as bm25s
-from bm25s_fast_preview.utils import json_functions
+import bm25q as bm25s
+from bm25q.utils import json_functions
 
 class TestBM25SLoadingSaving(unittest.TestCase):
     orjson_should_not_be_installed = False
@@ -17,7 +17,7 @@ class TestBM25SLoadingSaving(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         # check that import orjson fails
-        import bm25s_fast_preview as bm25s
+        import bm25q as bm25s
 
         # Create your corpus here
         corpus = [
@@ -109,15 +109,15 @@ class TestBM25SLoadingSaving(unittest.TestCase):
         # nnoc is stored in self.nnoc
         self.assertTrue((r1.nonoccurrence_array == r2.nonoccurrence_array).all())
     
-    @unittest.mock.patch("bm25s_fast_preview.utils.json_functions.dumps", json_functions.dumps_with_builtin)
-    @unittest.mock.patch("bm25s_fast_preview.utils.json_functions.loads", json.loads)
+    @unittest.mock.patch("bm25q.utils.json_functions.dumps", json_functions.dumps_with_builtin)
+    @unittest.mock.patch("bm25q.utils.json_functions.loads", json.loads)
     def test_c_save_no_orjson(self):
         self.assertEqual(json_functions.dumps_with_builtin, json_functions.dumps)
         self.assertEqual(json_functions.loads, json.loads)
         self.test_a_save()
     
-    @unittest.mock.patch("bm25s_fast_preview.utils.json_functions.dumps", json_functions.dumps_with_builtin)
-    @unittest.mock.patch("bm25s_fast_preview.utils.json_functions.loads", json.loads)
+    @unittest.mock.patch("bm25q.utils.json_functions.dumps", json_functions.dumps_with_builtin)
+    @unittest.mock.patch("bm25q.utils.json_functions.loads", json.loads)
     def test_d_load_no_orjson(self):
         self.assertEqual(json_functions.dumps_with_builtin, json_functions.dumps)
         self.assertEqual(json_functions.loads, json.loads)
@@ -136,7 +136,7 @@ class TestBM25SNonASCIILoadingSaving(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         # check that import orjson fails
-        import bm25s_fast_preview as bm25s
+        import bm25q as bm25s
         cls.corpus = [
             "a cat is a feline and likes to purr",
             "a dog is the human's best friend and loves to play",
@@ -181,8 +181,8 @@ class TestSaveAndReloadWithTokenizer(unittest.TestCase):
         shutil.rmtree(self.tmpdirname)
     
     def test_save_and_reload_with_tokenizer(self):
-        import bm25s_fast_preview as bm25s
-        from bm25s_fast_preview.tokenization import Tokenizer
+        import bm25q as bm25s
+        from bm25q.tokenization import Tokenizer
 
         corpus = [
             "Welcome to bm25s, a library that implements BM25 in Python, allowing you to rank documents based on a query.",
@@ -210,7 +210,7 @@ class TestSaveAndReloadWithTokenizer(unittest.TestCase):
         retriever = bm25s.BM25(corpus=corpus)
         retriever.index(corpus_tokens)
 
-        index_path = os.path.join(self.tmpdirname, "bm25s_index_readme")
+        index_path = os.path.join(self.tmpdirname, "bm25q_index_readme")
 
         retriever.save(index_path)
         tokenizer.save_vocab(save_dir=index_path)

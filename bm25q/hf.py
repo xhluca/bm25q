@@ -11,7 +11,7 @@ try:
     from huggingface_hub import HfApi
 except ImportError:
     raise ImportError(
-        "Please install the huggingface_hub package to use the HuggingFace integrations for bm25s. You can install it via `pip install huggingface_hub`."
+        "Please install the huggingface_hub package to use the HuggingFace integrations for bm25q. You can install it via `pip install huggingface_hub`."
     )
 
 def _faketqdm(*args, **kwargs):
@@ -26,64 +26,63 @@ except ImportError:
 
 README_TEMPLATE = """---
 language: en
-library_name: bm25s
+library_name: bm25q
 tags:
 - bm25
-- bm25s
+- bm25q
 - retrieval
 - search
 - lexical
 ---
 
-# BM25S Index
+# BM25Q Index
 
-This is a BM25S index created with the [`bm25s` library](https://github.com/xhluca/bm25s) (version `{version}`), an ultra-fast implementation of BM25. It can be used for lexical retrieval tasks.
+This is a BM25Q index created with the [`bm25q` library](https://github.com/xhluca/bm25s-quantized) (version `{version}`), an ultra-fast implementation of BM25. It can be used for lexical retrieval tasks.
 
-BM25S Related Links:
+BM25Q Related Links:
 
-* 🏠[Homepage](https://bm25s.github.io)
-* 💻[GitHub Repository](https://github.com/xhluca/bm25s)
-* 🤗[Blog Post](https://huggingface.co/blog/xhluca/bm25s)
+* 🏠[Homepage](https://bm25q.github.io)
+* 💻[GitHub Repository](https://github.com/xhluca/bm25s-quantized)
 * 📝[Technical Report](https://arxiv.org/abs/2407.03618)
 
 
 ## Installation
 
-You can install the `bm25s` library with `pip`:
+You can install the `bm25q` library with `pip`:
 
 ```bash
-pip install "bm25s=={version}"
+pip install "bm25q=={version}"
 
 # Include extra dependencies like stemmer
-pip install "bm25s[full]=={version}"
+pip install "bm25q[full]=={version}"
 
 # For huggingface hub usage
 pip install huggingface_hub
 ```
 
-## Loading a `bm25s` index
+## Loading a `bm25q` index
 
 You can use this index for information retrieval tasks. Here is an example:
 
 ```python
-import bm25s
-from bm25s.hf import BM25HF
+import bm25q
+from bm25q.hf import BM25HF
 
 # Load the index
 retriever = BM25HF.load_from_hub("{username}/{repo_name}")
 
 # You can retrieve now
 query = "a cat is a feline"
-results = retriever.retrieve(bm25s.tokenize(query), k=3)
+results = retriever.retrieve(bm25q.tokenize(query), k=3)
 ```
 
-## Saving a `bm25s` index
+## Saving a `bm25q` index
 
-You can save a `bm25s` index to the Hugging Face Hub. Here is an example:
+You can save a `bm25q` index to the Hugging Face Hub. Here is an example:
 
 ```python
-import bm25s
-from bm25s.hf import BM25HF
+import bm25q
+from bm25q.hf import BM25HF
 
 corpus = [
     "a cat is a feline and likes to purr",
@@ -93,7 +92,7 @@ corpus = [
 ]
 
 retriever = BM25HF(corpus=corpus)
-retriever.index(bm25s.tokenize(corpus))
+retriever.index(bm25q.tokenize(corpus))
 
 token = None  # You can get a token from the Hugging Face website
 retriever.save_to_hub("{username}/{repo_name}", token=token)
@@ -101,7 +100,7 @@ retriever.save_to_hub("{username}/{repo_name}", token=token)
 
 ## Advanced usage
 
-You can leverage more advanced features of the BM25S library during `load_from_hub`:
+You can leverage more advanced features of the BM25Q library during `load_from_hub`:
 
 ```python
 # Load corpus and index in memory-map (mmap=True) to reduce memory
@@ -122,7 +121,7 @@ retriever = BM25HF.load_from_hub("{username}/{repo_name}", token=token)
 If you have saved a `Tokenizer` object with the index using the following approach:
 
 ```python
-from bm25s.hf import TokenizerHF
+from bm25q.hf import TokenizerHF
 
 token = "your_hugging_face_token"
 tokenizer = TokenizerHF(corpus=corpus, stopwords="english")
@@ -135,7 +134,7 @@ tokenizer.save_stopwords_to_hub("{username}/{repo_name}", token=token)
 Then, you can load the tokenizer using the following code:
 
 ```python
-from bm25s.hf import TokenizerHF
+from bm25q.hf import TokenizerHF
 
 tokenizer = TokenizerHF(corpus=corpus, stopwords=[])
 tokenizer.load_vocab_from_hub("{username}/{repo_name}", token=token)
@@ -167,7 +166,8 @@ The index was created with the following parameters:
 
 ## Citation
 
-To cite `bm25s`, please use the following bibtex:
+BM25Q builds on the eager sparse scoring method described in the following
+paper:
 
 ```
 @misc{{lu_2024_bm25s,
@@ -481,7 +481,7 @@ class BM25HF(BM25):
         local_dir: str = None,
         corpus: Iterable[Union[str, dict, list, tuple]] = None,
         private=True,
-        commit_message: str = "Update BM25S model",
+        commit_message: str = "Update BM25Q model",
         overwrite_local: bool = False,
         include_readme: bool = True,
         allow_pickle: bool = False,
