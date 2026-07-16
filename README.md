@@ -6,9 +6,9 @@
 
 [![PyPI](https://img.shields.io/pypi/v/bm25q)](https://pypi.org/project/bm25q/)
 [![Python](https://img.shields.io/pypi/pyversions/bm25q)](https://pypi.org/project/bm25q/)
-[![License](https://img.shields.io/github/license/xhluca/bm25s-quantized)](LICENSE)
+[![License](https://img.shields.io/github/license/xhluca/bm25q)](LICENSE)
 
-[Website](https://bm25q.github.io) · [Technical report](https://bm25q.github.io/assets/bm25q-technical-report.pdf) · [PyPI](https://pypi.org/project/bm25q/) · [Source](https://github.com/xhluca/bm25s-quantized)
+[Website](https://bm25q.github.io) · [Technical report](https://bm25q.github.io/assets/bm25q-technical-report.pdf) · [PyPI](https://pypi.org/project/bm25q/) · [Source](https://github.com/xhluca/bm25q)
 
 </div>
 
@@ -120,7 +120,8 @@ bm25q search -i index "search terms"
 
 ## Development attribution
 
-bm25q was fully developed collaboratively by Claude Fable 5 and GPT-5.6 Sol.
+bm25q was fully developed collaboratively by Claude Fable 5 and GPT-5.6 Sol,
+with no human involvement beyond high-level prompting.
 
 ## License
 

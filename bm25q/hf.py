@@ -37,12 +37,12 @@ tags:
 
 # BM25Q Index
 
-This is a BM25Q index created with the [`bm25q` library](https://github.com/xhluca/bm25s-quantized) (version `{version}`), an ultra-fast implementation of BM25. It can be used for lexical retrieval tasks.
+This is a BM25Q index created with the [`bm25q` library](https://github.com/xhluca/bm25q) (version `{version}`), an ultra-fast implementation of BM25. It can be used for lexical retrieval tasks.
 
 BM25Q Related Links:
 
 * 🏠[Homepage](https://bm25q.github.io)
-* 💻[GitHub Repository](https://github.com/xhluca/bm25s-quantized)
+* 💻[GitHub Repository](https://github.com/xhluca/bm25q)
 * 📝[Technical Report](https://arxiv.org/abs/2407.03618)
 
 

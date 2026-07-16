@@ -130,7 +130,7 @@ setup(
     version=package_version,
     author="Claude Fable 5 and GPT-5.6 Sol",
     author_email="noreply@bm25q.github.io",
-    url="https://github.com/xhluca/bm25s-quantized",
+    url="https://github.com/xhluca/bm25q",
     description="Faster, API-compatible BM25 with quality-bounded quantized retrieval.",
     long_description=long_description,
     packages=find_packages(include=[f"{package_name}*"]),
@@ -152,8 +152,8 @@ setup(
     keywords="bm25 search retrieval sparse quantization information-retrieval",
     project_urls={
         "Homepage": "https://bm25q.github.io",
-        "Source": "https://github.com/xhluca/bm25s-quantized",
-        "Issues": "https://github.com/xhluca/bm25s-quantized/issues",
+        "Source": "https://github.com/xhluca/bm25q",
+        "Issues": "https://github.com/xhluca/bm25q/issues",
     },
     # Cast long description to markdown
     long_description_content_type="text/markdown",
