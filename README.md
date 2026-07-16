@@ -36,7 +36,7 @@
 > [!NOTE]
 > ## ⚡ This is `bm25s-fast-preview` — a preview fork of [`bm25s`](https://github.com/xhluca/bm25s)
 >
-> A **drop-in replacement** that behaves *exactly* like `bm25s` but ships extra speed optimizations (faster indexing, opt-in parallel tokenization, opt-in 8-bit quantized retrieval). It is **not published on PyPI** — install it directly from GitHub:
+> A **drop-in replacement** that behaves *exactly* like `bm25s` but ships extra speed optimizations (faster indexing, opt-in parallel tokenization, and two opt-in quantized retrieval modes). It is **not published on PyPI** — install it directly from GitHub:
 >
 > ```bash
 > # basic install
@@ -753,9 +753,10 @@ If you use `bm25s` in your work, please use the following bibtex:
 |---|---:|---:|
 | Tokenize corpus | 150.8 s | **41.5 s (3.6×)** — new `n_jobs=` parallel tokenizer |
 | Index | 96.5 s | **12.5 s (7.7×)** — compiled CSC builder |
-| Query (numba, k=1000, exact) | 14.6 s | **12.4 s (1.2×)** — threshold-primed selection |
-| Query (numba, k=1000, `quantize=True`) | 14.6 s | **7.5 s (1.9×)** — opt-in 8-bit quantized retrieval |
-| **End-to-end (exact)** | **261.9 s** | **66.4 s (~3.9×)** |
+| Query (numba, k=1000, exact) | 15.52 s | **12.31 s (1.26×)** — threshold-primed selection |
+| Query (numba, k=1000, `quantize=True`) | 15.52 s | **8.09 s (1.92×)** — opt-in 8-bit quantized retrieval |
+| Query (numba, k=1000, `quantize="adaptive"`) | 15.52 s | **6.52 s (2.38×)** — quality-bounded one-byte retrieval |
+| **End-to-end (exact)** | **262.8 s** | **66.3 s (~4.0×)** |
 
 ### The changes
 
@@ -765,9 +766,17 @@ If you use `bm25s` in your work, please use the following bibtex:
 
 3. **Threshold-primed exact retrieval** — ~1.2× at k=1000, up to ~1.5× at small k. The numba top-k selection is primed with the k-th-largest 512-document-chunk maximum (a provable lower bound on the k-th best score), so most chunks are skipped. Results are identical; `retrieve(..., exact_ties=True)` reproduces the old kernel bit-for-bit, including tie order.
 
-4. **Opt-in 8-bit quantized retrieval** — ~1.5–2× on large corpora. `BM25(backend="numba", quantize=True)` (or `retrieve(..., quantize=True)`) scores uint8-quantized impacts in a uint16 accumulator, halving the bytes moved. Scores are approximate but ranking quality is within tie-level noise (nq NDCG@10 0.28521 vs 0.28496 exact; msmarco 2.0× at NDCG@10 0.21923 vs 0.21891). Not compatible with `weight_mask`, `exact_ties`, or the bm25l/bm25+ methods.
+4. **Opt-in 8-bit quantized retrieval** — ~1.5–2× on large corpora. `BM25(backend="numba", quantize=True)` (or `retrieve(..., quantize=True)`) scores uint8-quantized impacts in a uint16 accumulator, halving the bytes moved. Scores are approximate but ranking quality is within tie-level noise (nq NDCG@10 0.28521 vs 0.28496 exact; msmarco NDCG@10 0.21923 vs 0.21891 exact). Not compatible with `weight_mask`, `exact_ties`, or the bm25l/bm25+ methods.
 
-5. **Disk-cached JIT (`cache=True`)** — the first numba call in a fresh process loads compiled code from disk instead of recompiling (~7 s → <1 s).
+5. **Quality-bounded one-byte retrieval (FQ-Sol)** — `BM25(backend="numba", quantize="adaptive")` uses direct 7-bit impacts on million-document indexes and sums per-token maxima before retrieval. Only queries whose unscaled score is provably bounded by 255 use a uint8 accumulator; every query that would require downscaling retains the original 8-bit FQ impacts and uint16 accumulator. Mixed batches retain FQ when fewer than 20% of their queries qualify, because a tiny one-byte subset cannot amortize a second kernel launch and top-k merge. Smaller indexes also retain FQ. The integer top-k passes replace the size-k chunk-bound heap with exact histograms when at least 256 queries amortize the specialization: 256 bins for one-byte scores and a dynamically bounded histogram for uint16 FQ-Sol fallback. The latter alone is 1.09× faster than unchanged FQ on nq and 1.05× on msmarco with identical scores and document IDs. The one-byte path also uses explicit four-lane maximum reductions; with routing and quantization held fixed, its top-k changes improve that kernel by 1.13× on nq and 1.07× on msmarco. Numba 0.62+ is required for efficient uint8 code generation (`.[core]` installs it on Python 3.10+); older Numba versions automatically retain unchanged FQ. On the full scored splits at one thread and k=1000, FQ-Sol is **1.32× faster than FQ on nq** and **2.06× faster on msmarco** (2.60× and 4.77× faster than released `bm25s` 0.3.9). Across 11 local BEIR collections and 37,353 complete queries, it is 1.51× faster than FQ and 2.91× faster than 0.3.9. NDCG@10 / Recall@1000 changed by +0.098% / +0.022% on nq and −0.071% / +0.101% on msmarco; the largest relative metric change was 0.434%.
+
+   ```python
+   retriever = bm25s.BM25(backend="numba", quantize="adaptive")
+   # Or select it per call:
+   documents, scores = retriever.retrieve(queries, k=1000, quantize="adaptive")
+   ```
+
+6. **Disk-cached JIT (`cache=True`)** — the first numba call in a fresh process loads compiled code from disk instead of recompiling (~7 s → <1 s).
 
 ### What did *not* change
 
